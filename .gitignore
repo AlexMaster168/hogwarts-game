@@ -21,3 +21,4 @@
 *.tmp
 *.bak
 .DS_Store
+/[Rr]eleases/

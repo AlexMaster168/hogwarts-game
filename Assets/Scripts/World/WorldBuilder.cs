@@ -73,6 +73,7 @@ public static partial class WorldBuilder
         Chapter3();
         HorrorSites();
         SagaSites();
+        ChronicleSites();
         Random.state = state;
         StaticBatchingUtility.Combine(Root.gameObject);
         Root.gameObject.AddComponent<CastleInteriorVisibility>();
@@ -518,8 +519,10 @@ public static partial class WorldBuilder
         for (int i = 0; i < 24; i++)
         {
             var d = Quaternion.Euler(0, i * 15 + Random.Range(-4f, 4f), 0) * Vector3.forward;
-            var p = d * Random.Range(440f, 480f);
-            float w = Random.Range(140f, 220f), h = Random.Range(110f, 200f);
+            float dist = Random.Range(440f, 480f);
+            var p = d * dist;
+            // Внутренний край горы не ближе 350 м от центра: иначе холм накрывал арены и лагеря у края карты.
+            float w = Mathf.Min(Random.Range(140f, 220f), 2f * (dist - 350f)), h = Random.Range(110f, 200f);
             Prims.Make(PrimitiveType.Sphere, s, p, new Vector3(w, h, w), mtn);
             Prims.Make(PrimitiveType.Sphere, s, p + Vector3.up * h * 0.36f, new Vector3(w * 0.42f, h * 0.3f, w * 0.42f), snow, false);
         }
@@ -576,6 +579,7 @@ public static partial class WorldBuilder
         if ((DarkCampPos - p).magnitude < 18) return true;
         if (BlockedCh3(p)) return true;
         if (BlockedHorror(p)) return true;
+        if (BlockedChronicle(p)) return true;
         foreach (var site in SagaPositions) if ((site - p).sqrMagnitude < 35f * 35f) return true;
         foreach (var v in LockedVault.Spots) if ((v - p).magnitude < 7) return true;
         return false;
@@ -626,7 +630,7 @@ public static partial class WorldBuilder
         Camp(new Vector3(-230, 0, 60), QuestManager.Step.MeetNatsai, EnemyKind.Spider, EnemyKind.Spider, EnemyKind.Spider);
         Camp(new Vector3(110, 0, 230), QuestManager.Step.GoForest, EnemyKind.DarkWizard, EnemyKind.DarkWizard, EnemyKind.Troll);
         Camp(new Vector3(205, 0, 135), QuestManager.Step.GoForest, EnemyKind.Goblin, EnemyKind.Goblin, EnemyKind.Goblin, EnemyKind.Goblin);
-        Camp(new Vector3(-40, 0, -235), QuestManager.Step.GoForest, EnemyKind.DarkWizard, EnemyKind.DarkWizard, EnemyKind.DarkWizard, EnemyKind.Spider);
+        Camp(new Vector3(-70, 0, -290), QuestManager.Step.GoForest, EnemyKind.DarkWizard, EnemyKind.DarkWizard, EnemyKind.DarkWizard, EnemyKind.Spider);
     }
 
     static void Camp(Vector3 c, QuestManager.Step unlock, params EnemyKind[] kinds)

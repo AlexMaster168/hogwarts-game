@@ -9,7 +9,9 @@ public enum EnemyKind
     // Глава VI: вампиры, каменные големы, ледяные призраки и Исольда Мракс.
     Vampire, Golem, IceWraith, Mrax,
     // Глава II: Пожиратель эха — финальный босс второй главы, своя механика.
-    EchoDevourer, Ashling, RuneKnight, MirrorShade, StormWisp, AshQueen, BronzeWarden, MirrorRegent, StormArchivist
+    EchoDevourer, Ashling, RuneKnight, MirrorShade, StormWisp, AshQueen, BronzeWarden, MirrorRegent, StormArchivist,
+    // Главы XI–L: враги и боссы Хроники настраиваются данными (ChronicleFoe), а не отдельными видами.
+    ChronicleMinion, ChronicleBoss
 }
 
 public class Enemy : MonoBehaviour, ISpellTarget
@@ -28,6 +30,8 @@ public class Enemy : MonoBehaviour, ISpellTarget
         EnemyKind.Chorister => EnemyKind.Necromancer,
         EnemyKind.Bellringer or EnemyKind.NamelessKing => EnemyKind.Rookwood,
         EnemyKind.Gatekeeper => EnemyKind.Boss,
+        EnemyKind.ChronicleBoss => EnemyKind.Rookwood,
+        EnemyKind.ChronicleMinion => chronicleBase,
         _ => kind,
     };
     public bool Heavy => Base is EnemyKind.Troll or EnemyKind.Boss or EnemyKind.Guardian or EnemyKind.Rookwood or EnemyKind.Berserker or EnemyKind.Golem or EnemyKind.Mrax or EnemyKind.EchoDevourer;
@@ -42,6 +46,7 @@ public class Enemy : MonoBehaviour, ISpellTarget
     public bool Shielded => kind == EnemyKind.Mrax && minions.Exists(m => m != null && !m.IsDead && m.kind == EnemyKind.Golem);
 
     public EnemyKind kind;
+    public EnemyKind chronicleBase = EnemyKind.DarkWizard;
     public Health health;
     public Targetable targetable;
     public CharacterController cc;
@@ -243,13 +248,29 @@ public class Enemy : MonoBehaviour, ISpellTarget
                 e.parts = Figures.Humanoid(e.model, SagaEnemy.Tint(kind), Figures.Skin, Color.black, SagaEnemy.Tint(kind), true);
                 t.isBoss = e.IsBossKind;
                 break;
+            case EnemyKind.ChronicleMinion: case EnemyKind.ChronicleBoss:
+            {
+                var cf = ChronicleEnemy.Pending ?? ChronicleFoe.Fallback(kind == EnemyKind.ChronicleBoss);
+                hp = cf.hp; h = cf.height; r = h > 3f ? 1f : 0.5f; aim = h * 0.7f; name = cf.name;
+                e.chronicleBase = cf.baseKind;
+                e.speed = cf.boss ? 4.2f : cf.baseKind is EnemyKind.Werewolf or EnemyKind.GraveHound ? 6.6f : 4.2f;
+                e.parts = Figures.Humanoid(e.model, cf.tint, Figures.Skin, Color.black, cf.tint, true);
+                t.isBoss = cf.boss;
+                if (cf.boss)
+                {
+                    e.aura = go.AddComponent<Light>();
+                    e.aura.type = LightType.Point; e.aura.color = cf.tint; e.aura.range = 11f; e.aura.intensity = 2f;
+                }
+                break;
+            }
             default:
                 hp = 70; e.speed = 3.6f; h = 1.8f; r = 0.4f; aim = 1.3f; name = "Тёмный маг";
                 e.parts = Figures.Humanoid(e.model, new Color(0.06f, 0.06f, 0.07f), new Color(0.78f, 0.78f, 0.76f), new Color(0.05f, 0.05f, 0.05f),
                     new Color(0.45f, 0.05f, 0.05f), true, new Color(0.06f, 0.06f, 0.07f), new Color(1f, 0.15f, 0.1f));
                 break;
         }
-        if (kind >= EnemyKind.Ashling) go.AddComponent<SagaEnemy>().enemy = e;
+        if (kind >= EnemyKind.Ashling && kind <= EnemyKind.StormArchivist) go.AddComponent<SagaEnemy>().enemy = e;
+        if (kind >= EnemyKind.ChronicleMinion) ChronicleEnemy.Bind(e);
         e.goldDrop = kind switch
         {
             EnemyKind.Spider => Random.Range(32, 57),
@@ -306,6 +327,7 @@ public class Enemy : MonoBehaviour, ISpellTarget
             EnemyKind.MirrorRegent => CharacterVisual.Attach(e.model, "suit_male", 2.2f, e.parts, true, SagaEnemy.Tint(kind)),
             EnemyKind.StormArchivist => CharacterVisual.Attach(e.model, "rpg_wizard", 2.2f, e.parts, true, SagaEnemy.Tint(kind)),
             EnemyKind.Ashling or EnemyKind.RuneKnight or EnemyKind.MirrorShade or EnemyKind.StormWisp => CharacterVisual.Attach(e.model, kind == EnemyKind.RuneKnight ? "goblin_male" : "rpg_rogue", 2.2f, e.parts, true, SagaEnemy.Tint(kind)),
+            EnemyKind.ChronicleMinion or EnemyKind.ChronicleBoss => ChronicleEnemy.Visual(e),
             _ => CharacterVisual.Attach(e.model, "rpg_rogue", 1.8f, e.parts, true, new Color(0.45f, 0.4f, 0.5f)),
         };
         cc.height = h;
@@ -1126,6 +1148,8 @@ public class Enemy : MonoBehaviour, ISpellTarget
         if (IsDead) return;
         var sagaEnemy = GetComponent<SagaEnemy>();
         if (sagaEnemy != null && !sagaEnemy.Accept(ref h)) return;
+        var chronicleEnemy = GetComponent<ChronicleEnemy>();
+        if (chronicleEnemy != null) chronicleEnemy.Accept(ref h);
         aggro = true;
         float dmg = h.damage;
         var src = P;
@@ -1219,12 +1243,99 @@ public class Enemy : MonoBehaviour, ISpellTarget
                 }
                 else Charm(15f);
                 break;
+            case SpellType.Sectumsempra:
+                // Невидимые клинки: глубокие порезы и кровотечение.
+                Slicer.Slash(transform.position + Vector3.up * targetable.aimHeight, h.dir);
+                cutT = 6f;
+                break;
+            case SpellType.Petrificus:
+                // Полное оцепенение: обычные враги каменеют, боссы — на мгновение.
+                Freeze(IsBossKind ? 1.2f : heavy ? 2.5f : 5f);
+                HUD.Float(transform.position + Vector3.up * (targetable.aimHeight + 1.5f), "Оцепенел!", new Color(0.85f, 0.85f, 0.95f));
+                break;
+            case SpellType.Flipendo:
+                knock = flatDir * (heavy ? 4f : 14f) + Vector3.up * (heavy ? 0f : 7f);
+                Stun(heavy ? 0.4f : 1.5f);
+                break;
+            case SpellType.Expulso:
+            {
+                var away = transform.position - h.point;
+                away.y = 0;
+                knock = away.normalized * (heavy ? 3f : 11f) + Vector3.up * (heavy ? 0f : 3f);
+                break;
+            }
+            case SpellType.Descendo:
+                // Обрушивает поднятого врага: огромный урон по левитирующим.
+                if (levitateT > 0f) { dmg *= 2.5f; levitateT = 0f; knock = Vector3.down * 20f; Stun(2f); }
+                else Stun(heavy ? 0.5f : 1f);
+                break;
+            case SpellType.Wingardium:
+                if (heavy) Stun(0.8f);
+                else
+                {
+                    if (levitateT <= 0f) levBaseY = transform.position.y;
+                    levitateT = 6f;
+                    telegraphT = 0f;
+                }
+                break;
+            case SpellType.Confundo:
+                if (IsBossKind || Base == EnemyKind.Dementor || kind == EnemyKind.Golem)
+                {
+                    Stun(1.2f);
+                    HUD.Float(transform.position + Vector3.up * (targetable.aimHeight + 1.5f), "Не поддаётся!", new Color(1f, 0.75f, 0.3f));
+                }
+                else
+                {
+                    Charm(7f);
+                    HUD.Float(transform.position + Vector3.up * (targetable.aimHeight + 1.5f), "Сбит с толку!", new Color(1f, 0.75f, 0.3f));
+                }
+                break;
+            case SpellType.Obliviate:
+                if (IsBossKind) Stun(1f);
+                else
+                {
+                    // Враг забывает, с кем дрался: теряет цель и стоит в растерянности.
+                    LoseTarget();
+                    Stun(3f);
+                    HUD.Float(transform.position + Vector3.up * (targetable.aimHeight + 1.5f), "Забыл всё!", new Color(0.7f, 0.95f, 1f));
+                }
+                break;
+            case SpellType.Finite:
+                // Снимает чужие чары: заморозку, левитацию, замедление и оцепенение.
+                burnT = 0f; levitateT = 0f; slowT = 0f;
+                if (frozenT > 0f) Unfreeze();
+                break;
+            case SpellType.Silencio:
+                if (kind == EnemyKind.DarkWizard || kind == EnemyKind.Duelist || kind == EnemyKind.Poacher || Base == EnemyKind.Necromancer || Base == EnemyKind.DarkWizard || IsBossKind)
+                {
+                    disarmT = IsBossKind ? 2f : 6f;
+                    HUD.Float(transform.position + Vector3.up * (targetable.aimHeight + 1.5f), "Безмолвие!", new Color(0.7f, 0.7f, 0.85f));
+                }
+                Stun(0.5f);
+                break;
+            case SpellType.Tarantallegra:
+                Stun(IsBossKind ? 0.8f : heavy ? 1.2f : 4f);
+                telegraphT = 0f;
+                HUD.Float(transform.position + Vector3.up * (targetable.aimHeight + 1.5f), "Пляшет!", new Color(1f, 0.5f, 0.8f));
+                break;
+            case SpellType.Herbivicus:
+                Stun(IsBossKind ? 0.6f : heavy ? 1f : 3f);
+                break;
+            case SpellType.Ventus:
+            {
+                var away = transform.position - h.point;
+                away.y = 0;
+                knock = away.normalized * (heavy ? 4f : 16f) + Vector3.up * (heavy ? 0f : 2.5f);
+                Stun(heavy ? 0.3f : 0.8f);
+                break;
+            }
             case SpellType.AvadaKedavra:
                 dmg = IsBossKind ? health.max * 0.2f : kind == EnemyKind.Duelist ? 40f : health.current + 1f;
                 FX.Flash(transform.position + Vector3.up, new Color(0.2f, 1f, 0.25f), 8f, 15f, 0.5f);
                 break;
         }
-        if (frozenT > 0f && h.type != SpellType.Glacius) dmg *= 1.5f;
+        if (h.type == SpellType.Obliviate && !IsBossKind) aggro = false;
+        if (frozenT > 0f && h.type != SpellType.Glacius && h.type != SpellType.Petrificus) dmg *= 1.5f;
         bool fire = h.type == SpellType.Incendio || h.type == SpellType.Confringo || h.type == SpellType.Bombarda;
         if ((kind is EnemyKind.Inferius or EnemyKind.IceWraith) && fire) dmg *= 2f;
         if (kind == EnemyKind.Vampire && fire) dmg *= 1.5f;

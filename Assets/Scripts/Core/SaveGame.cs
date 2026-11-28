@@ -16,7 +16,8 @@ using UnityEngine;
     public int day,level,xp,snitchWins,snitchGames,rorRuns;
     public float rorBest;
     public int[] cards,merlin,beasts;
-    public bool raining, horrorComplete, sagaComplete;
+    public bool raining, horrorComplete, sagaComplete, chronicleComplete;
+    public int chronicleChapter, chronicleStage, diary;
     public bool broom,ancient,protego,female,alohomora;
     public bool[] vaults;
     public int matchWins,matchGames,accioBest,accioRuns;
@@ -50,7 +51,7 @@ public class SaveGame : MonoBehaviour
         var p=GameManager.I.player;var inv=p.inventory;var q=QuestManager.I;
         return new GameSave
         {
-            skin=p.skin,sagaComplete=q.sagaComplete,horrorComplete=q.horrorComplete,step=q.step.ToString(),house=q.house,pages=q.pages,gold=inv.galleons,earned=inv.earnedTotal,defeated=q.enemiesDefeated,
+            skin=p.skin,sagaComplete=q.sagaComplete,chronicleComplete=q.chronicleComplete,chronicleChapter=q.chronicleChapter,chronicleStage=q.chronicleStage,diary=q.DiaryMask,horrorComplete=q.horrorComplete,step=q.step.ToString(),house=q.house,pages=q.pages,gold=inv.galleons,earned=inv.earnedTotal,defeated=q.enemiesDefeated,
             herbs=RoomServices.I.herbs,seals=q.seals,position=p.transform.position,health=p.health.current,playTime=q.playTime,
             harvestRemaining=Mathf.Max(0,RoomServices.I.harvestReady-Time.time),mealRemaining=Mathf.Max(0,RoomServices.I.mealReady-Time.time),
             broom=p.hasBroom,female=p.female,alohomora=p.alohomora,vaults=LockedVault.All.Select(v=>v.open).ToArray(),difficulty=Difficulty.Index,ancient=p.ancientUnlocked,protego=p.caster.protegoLearned,trials=Trials.I.done.ToArray(),
@@ -128,9 +129,11 @@ public class SaveGame : MonoBehaviour
         if(step>=QuestManager.Step.FigReveal)q.Npc("fig").transform.position=WorldBuilder.Courtyard+new Vector3(3,0,6);
         q.horrorComplete=d.horrorComplete;
         q.sagaComplete=d.sagaComplete;
+        q.chronicleComplete=d.chronicleComplete;q.chronicleChapter=Mathf.Clamp(d.chronicleChapter,0,QuestManager.ChronicleCount-1);
+        q.chronicleStage=Mathf.Clamp(d.chronicleStage,0,4);q.chronicleTwist=0;
         p.alohomora=d.alohomora;
         for(int i=0;i<LockedVault.All.Count;i++)if(d.vaults!=null&&i<d.vaults.Length&&d.vaults[i]&&!LockedVault.All[i].open)LockedVault.All[i].Unlock(false);
-        q.SetStep(step,false);q.RestoreSeals(d.seals);
+        q.SetStep(step,false);q.RestoreSeals(d.seals);q.RestoreDiary(d.diary);
         Activities.I.Restore(d.cards,d.merlin,d.beasts,d.snitchWins,d.snitchGames,d.rorRuns,d.rorBest);
         Activities.I.matchWins=d.matchWins;Activities.I.matchGames=d.matchGames;Activities.I.accioBest=d.accioBest;Activities.I.accioRuns=d.accioRuns;
         if(d.day>0){DayNight.I.day=d.day;DayNight.I.SetHour(d.hour);DayNight.I.raining=d.raining;}

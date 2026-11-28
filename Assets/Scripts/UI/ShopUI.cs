@@ -109,6 +109,7 @@ public class ShopUI : MonoBehaviour
         var shop = ItemDB.Shops[shopId];
         Label(new Rect(win.x + 30 * S, win.y + 20 * S, win.width, 50 * S), shop.title, sTitle, Gold);
         Label(new Rect(win.x, win.y + 26 * S, win.width - 30 * S, 40 * S), $"Галлеоны: {inv.galleons}", sName, new Color(1f, 0.85f, 0.35f), TextAnchor.UpperRight);
+        if (GUI.Button(new Rect(win.x + 25 * S, win.yMax - 54 * S, 270 * S, 40 * S), "+1 000 000 галлеонов", sBtn)) inv.Cheat();
         float y = win.y + 95 * S;
         bool compact = shop.items.Length > 5;
         float rowH = compact ? 88 * S : 112 * S;
@@ -152,6 +153,7 @@ public class ShopUI : MonoBehaviour
         var c = p.caster;
         Label(new Rect(win.x + 30 * S, win.y + 20 * S, win.width, 50 * S), "Инвентарь", sTitle, Gold);
         Label(new Rect(win.x, win.y + 26 * S, win.width - 30 * S, 40 * S), $"Галлеоны: {inv.galleons}", sName, new Color(1f, 0.85f, 0.35f), TextAnchor.UpperRight);
+        if (GUI.Button(new Rect(win.x + 25 * S, win.yMax - 54 * S, 270 * S, 40 * S), "+1 000 000 галлеонов", sBtn)) inv.Cheat();
 
         // Снаряжение.
         float x = win.x + 30 * S, y = win.y + 95 * S, colW = 560 * S;

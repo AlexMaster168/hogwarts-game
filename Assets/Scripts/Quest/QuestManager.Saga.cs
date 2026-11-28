@@ -142,7 +142,7 @@ public partial class QuestManager
                 foreach (var sp in PuzzleSpells(ch)) P.caster.Learn(sp);
                 if (ch == 0) P.caster.Learn(SpellType.Aguamenti);
             }
-            if (next == Step.Free) sagaComplete = true;
+            if (next == Step.Free) { sagaComplete = true; victoryLine = "Атлас Хранителей цел. Поговори с профессором Шарпом: портреты шепчут о Пятом."; }
             SetStep(next);
             if (next == Step.Free) GameState.Set(GameMode.Victory);
         }, new Line(stage == 0 || stage == 6 ? Fig : "Атлас Хранителей", text));
@@ -179,7 +179,7 @@ public class SagaRune : MonoBehaviour, ISpellTarget
     }
     public void OnSpellHit(SpellHit hit)
     {
-        if (lit || !quest.SagaActive) return;
+        if (lit || !(quest.SagaActive || quest.ChronicleActive)) return;
         if (quest.SagaChapter == 2 && !quest.sagaRevealed) { HUD.ShowToast("Зеркальные надписи скрыты: примени Люмос", Color.cyan); return; }
         if (hit.type != required || order != quest.sagaOrder)
         {

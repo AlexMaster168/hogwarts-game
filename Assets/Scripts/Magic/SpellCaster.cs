@@ -62,6 +62,28 @@ public class SpellCaster : MonoBehaviour
         Def(SpellType.Incarcerous, "Инкарцеро", 12f, 12f, 38f, 0.35f, new Color(0.7f, 0.5f, 0.25f));
         Def(SpellType.Rictusempra, "Риктусемпра", 7f, 20f, 50f, 0.3f, new Color(1f, 0.6f, 0.95f));
         foreach (var s in catalog) if (s.type >= SpellType.Lumos) s.special = true;
+        // Новые чары: обычные книги заклинаний, Сектумсемпра — тёмная (продаётся у тёмных магов).
+        Def(SpellType.Sectumsempra, "Сектумсемпра", 11f, 60f, 54f, 0.3f, new Color(0.75f, 0.05f, 0.1f));
+        Def(SpellType.Petrificus, "Петрификус Тоталус", 12f, 10f, 44f, 0.32f, new Color(0.85f, 0.85f, 0.95f));
+        Def(SpellType.Flipendo, "Флипендо", 5f, 16f, 50f, 0.3f, new Color(0.4f, 0.9f, 0.55f));
+        Def(SpellType.Expulso, "Экспульсо", 10f, 45f, 36f, 0.42f, new Color(0.45f, 0.55f, 1f));
+        Def(SpellType.Descendo, "Десцендо", 7f, 22f, 46f, 0.32f, new Color(0.8f, 0.55f, 0.25f));
+        Def(SpellType.Confundo, "Конфундус", 16f, 0f, 40f, 0.32f, new Color(1f, 0.75f, 0.3f));
+        Def(SpellType.Obliviate, "Обливиэйт", 14f, 5f, 42f, 0.32f, new Color(0.7f, 0.95f, 1f));
+        Def(SpellType.Finite, "Фините Инкантатем", 6f, 12f, 52f, 0.3f, new Color(1f, 1f, 1f));
+        Def(SpellType.Wingardium, "Вингардиум Левиоса", 9f, 6f, 40f, 0.3f, new Color(1f, 0.9f, 0.6f));
+        Def(SpellType.Episkey, "Эпискеи", 14f, 0f, 0f, 0f, new Color(1f, 0.55f, 0.7f));
+        Def(SpellType.Silencio, "Силенцио", 10f, 8f, 50f, 0.3f, new Color(0.6f, 0.6f, 0.75f));
+        Def(SpellType.Tarantallegra, "Таранталлегра", 11f, 10f, 46f, 0.3f, new Color(1f, 0.5f, 0.8f));
+        Def(SpellType.Herbivicus, "Гербивикус", 12f, 15f, 40f, 0.38f, new Color(0.35f, 0.85f, 0.3f));
+        Def(SpellType.Ventus, "Вентус", 6f, 12f, 50f, 0.36f, new Color(0.8f, 0.95f, 1f));
+        // Уроки — единственный источник: библиотека их не преподаёт.
+        foreach (var t in new[] { SpellType.Silencio, SpellType.Tarantallegra, SpellType.Herbivicus, SpellType.Ventus }) Slot(t).special = true;
+        Slot(SpellType.Tarantallegra).hud = "Тарантал.";
+        Slot(SpellType.Sectumsempra).unforgivable = true;
+        Slot(SpellType.Petrificus).hud = "Петрификус";
+        Slot(SpellType.Finite).hud = "Фините";
+        Slot(SpellType.Wingardium).hud = "Вингардиум";
         Slot(SpellType.Patronus).hud = "Патронус";
         Slot(SpellType.Arresto).hud = "Арресто";
         Slot(SpellType.AvadaKedavra).hud = "Авада";
@@ -241,6 +263,17 @@ public class SpellCaster : MonoBehaviour
             if (CastIncendio(aim, s.color)) s.cd = cost;
             return;
         }
+        if (s.type == SpellType.Episkey)
+        {
+            if (pc.health.current >= pc.health.max) { HUD.ShowToast("Здоровье и так полное", s.color); return; }
+            pc.health.Heal(35f);
+            s.cd = cost;
+            FX.Burst(pc.transform.position + Vector3.up, s.color, 40, 3f, 0.5f, 0.8f, -0.6f);
+            SFX.Play("pickup", 0.6f);
+            HUD.Float(pc.transform.position + Vector3.up * 2.4f, "+35", s.color);
+            return;
+        }
+        if (s.type == SpellType.Finite) pc.ClearDebuffs();
         if (s.type == SpellType.Arresto)
         {
             if (CastArresto(aim, s)) s.cd = cost;

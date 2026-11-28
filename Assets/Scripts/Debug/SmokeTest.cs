@@ -102,8 +102,8 @@ public partial class SmokeTest : MonoBehaviour
                 HUD.I.PickSkin(female ? 1 : 0);
                 yield return Shot(female ? "title-skins-girl" : "title-skins-boy");
             }
-            HUD.I.PickSkin(-1); CheckLocation(p.skin == 8, "Skin selection wraps backwards");
-            HUD.I.PickSkin(9); CheckLocation(p.skin == 0, "Skin selection wraps forwards");
+            HUD.I.PickSkin(-1); CheckLocation(p.skin == PlayerController.SkinNames.Length - 1, "Skin selection wraps backwards");
+            HUD.I.PickSkin(PlayerController.SkinNames.Length); CheckLocation(p.skin == 0, "Skin selection wraps forwards");
             HUD.I.StartGame();
             HUD.I.PickSkin(4); CheckLocation(p.skin == 0, "Skin selection locked after start");
             DayNight.I.SetHour(13); DayNight.I.raining = false;
@@ -131,7 +131,7 @@ public partial class SmokeTest : MonoBehaviour
             }
             CheckLocation(count == 5, "Five hall doors checked on both sides");
             yield return RoomsVisibleTest();
-            Debug.Log($"HM_TITLE_DOORS_RESULT errors={errors} skins=18 doors={count} views={count * 2}");
+            Debug.Log($"HM_TITLE_DOORS_RESULT errors={errors} skins={PlayerController.SkinNames.Length * 2} doors={count} views={count * 2}");
             Application.Quit(errors == 0 ? 0 : 1);
             yield break;
         }
@@ -172,6 +172,22 @@ public partial class SmokeTest : MonoBehaviour
             foreach (var note in notes) Debug.Log("HM_SMOKE_NOTE " + note);
             Debug.Log($"HM_SAGA_RESULT errors={errors} complete={q.sagaComplete} step={q.step}");
             Application.Quit(errors == 0 && q.sagaComplete ? 0 : 1);
+            yield break;
+        }
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), "-hmChronicleOnly") >= 0)
+        {
+            yield return ChronicleTest();
+            foreach (var note in notes) Debug.Log("HM_SMOKE_NOTE " + note);
+            Debug.Log($"HM_CHRONICLE_RESULT errors={errors} complete={q.chronicleComplete} step={q.step}");
+            Application.Quit(errors == 0 && q.chronicleComplete ? 0 : 1);
+            yield break;
+        }
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), "-hmLessonsOnly") >= 0)
+        {
+            yield return LessonsTest();
+            foreach (var note in notes) Debug.Log("HM_SMOKE_NOTE " + note);
+            Debug.Log($"HM_LESSONS_RESULT errors={errors}");
+            Application.Quit(errors == 0 ? 0 : 1);
             yield break;
         }
         if (Array.IndexOf(Environment.GetCommandLineArgs(), "-hmEchoOnly") >= 0)
@@ -281,7 +297,8 @@ public partial class SmokeTest : MonoBehaviour
         }
 
         yield return SideQuestsTest();
-        int sideDone = SideQuests.I.all.FindAll(s => s.state == SQState.Done).Count;
+        int sideDone = SideQuests.I.all.FindAll(s => s.state == SQState.Done && !SideQuests.IsChronicle(s) && !s.lesson).Count;
+        int sideBase = SideQuests.I.all.FindAll(s => !SideQuests.IsChronicle(s) && !s.lesson).Count;
         CheckLocation(p.alohomora, "Caretaker Moon taught Alohomora");
         yield return FeaturesTest();
         yield return UpgradesTest();
@@ -299,9 +316,9 @@ public partial class SmokeTest : MonoBehaviour
         foreach (var n in notes) Debug.Log("HM_SMOKE_NOTE " + n);
         Debug.Log($"HM_SMOKE_RESULT errors={errors} step={q.step} house={q.house} pages={q.pages} defeated={q.enemiesDefeated} " +
                   $"ancient={p.ancientUnlocked} broom={p.hasBroom} deadScreen={deadOk} respawn={respawnOk} trials={Trials.I.Count}/3 " +
-                  $"side={sideDone}/{SideQuests.I.all.Count} time={Time.realtimeSinceStartup:0} fps={Time.frameCount / Time.realtimeSinceStartup:0}");
+                  $"side={sideDone}/{sideBase} time={Time.realtimeSinceStartup:0} fps={Time.frameCount / Time.realtimeSinceStartup:0}");
         yield return Frames(5);
-        bool ok = errors == 0 && q.step == QuestManager.Step.Free && deadOk && respawnOk && Trials.I.AllDone && sideDone == SideQuests.I.all.Count;
+        bool ok = errors == 0 && q.step == QuestManager.Step.Free && deadOk && respawnOk && Trials.I.AllDone && sideDone == sideBase;
         Application.Quit(ok ? 0 : 1);
     }
 
@@ -323,6 +340,7 @@ public partial class SmokeTest : MonoBehaviour
         bool shot = false;
         foreach (var s in sq.all)
         {
+            if (SideQuests.IsChronicle(s) || s.lesson) continue;
             if (s.state == SQState.Locked) { notes.Add("side locked: " + s.id); continue; }
             if (s.state == SQState.Available)
             {

@@ -14,11 +14,19 @@ public class SideQuest
     public (string item, int count)[] items = Array.Empty<(string, int)>();
     public SpellType? book;
     public Line[] offer, done;
+    // Урок преподавателя: цепочка из трёх, тип задания и его данные.
+    public bool lesson;
+    public string prereq, task;
+    public SpellType[] spells;
+    public Vector3[] spots;
+    public EnemyKind foe;
+    public float timeLimit;
+    public (string question, string[] options, int correct)[] quiz;
     public string Progress => state == SQState.Ready ? $"готово — вернись: {giverName}" : need > 1 ? $"{Mathf.Min(have, need)}/{need}" : "";
 }
 
 // Побочные поручения профессоров и друзей.
-public class SideQuests : MonoBehaviour
+public partial class SideQuests : MonoBehaviour
 {
     public static SideQuests I;
     public readonly List<SideQuest> all = new();
@@ -69,6 +77,7 @@ public class SideQuests : MonoBehaviour
     {
         foreach(var h in herbs)if(h!=null)Destroy(h.gameObject);herbs.Clear();
         foreach(var h in statues)if(h!=null)Destroy(h.gameObject);statues.Clear();
+        ClearLesson();
         race.Clear();crypt.Clear();raceRunning=false;tracked=null;
         foreach(var q in all)
         {
@@ -148,6 +157,42 @@ public class SideQuests : MonoBehaviour
                     new Line(Se, "Внутри — кое-что, что мне нужно. Поможешь? Я в долгу не останусь.") },
             new[] { new Line(Se, "Ты сделал это! Держи — книгу я нашёл в Запретной секции. Только никому ни слова.") },
             null, SpellType.Crucio);
+        DefineChronicle();
+        DefineLessons();
+    }
+
+    // Поручения Хроники: открываются, когда начаты главы XI–L.
+    public static bool IsChronicle(SideQuest q) => q.unlockAt == QuestManager.Step.Chronicle;
+    public readonly HashSet<int> arenasSeen = new();
+    void DefineChronicle()
+    {
+        const string Head = "Директор Блэк", Nat = "Натсай Онай", Hec = "Профессор Гекат", Ro = "Профессор Ронен", Ko = "Мадам Когава";
+        var at = QuestManager.Step.Chronicle;
+        Add("head_bosses", "headmaster", Head, "Хозяева арен", "Победи 8 боссов Хроники", at, 8, 3000,
+            new[] { new Line(Head, "Каждая арена Хроники — чья-то тюрьма или чей-то трон. Хозяева этих мест опасны."),
+                    new Line(Head, "Одолей восьмерых. Портреты директоров запомнят твоё имя.") },
+            new[] { new Line(Head, "Восемь хозяев пали. Мои предшественники в рамах аплодируют — впервые за сто лет.") },
+            new[] { ("felix", 2), ("maxima", 3) });
+        Add("natsai_minions", "natsai", Nat, "Чистка округи", "Победи 25 приспешников Хроники", at, 25, 2200,
+            new[] { new Line(Nat, "Гаргульи, гомункулы, серые мантии... Округа кишит ими. Хогсмид боится выходить из домов."),
+                    new Line(Nat, "Двадцать пять тварей — и люди снова пойдут на рынок.") },
+            new[] { new Line(Nat, "Хогсмид снова шумит! Держи — жители скинулись на зелья для тебя.") },
+            new[] { ("wiggenweld", 4), ("edurus", 2) });
+        Add("hecat_diary", "hecat", Hec, "Записки Пятого", "Найди 5 страниц дневника Морвейна на аренах Хроники", at, 5, 2500,
+            new[] { new Line(Hec, "Морвейн вёл дневник. Его страницы разбросаны по аренам Хроники — у края каждой площадки."),
+                    new Line(Hec, "Знай врага. Принеси мне пять страниц.") },
+            new[] { new Line(Hec, "Учёный, которого никто не слушал... Это не оправдывает его. Но объясняет. Спасибо.") },
+            new[] { ("focus", 3) });
+        Add("ronen_spells", "ronen", Ro, "Новые чары", "Изучи 6 заклинаний Хроники", at, 6, 2000,
+            new[] { new Line(Ro, "Флипендо, Петрификус, Фините... Ты учишь чары быстрее, чем я успеваю их объяснять!"),
+                    new Line(Ro, "Освой шесть новых заклинаний — и я покажу тебе пару секретов.") },
+            new[] { new Line(Ro, "Шесть! Вингардиум Левио́са — и правильно ударение! Держи награду.") },
+            new[] { ("thunder", 2), ("invis", 2) });
+        Add("kogawa_arenas", "kogawa", Ko, "Облёт арен", "Побывай на 8 аренах Хроники", at, 8, 1800,
+            new[] { new Line(Ko, "Карта Хроники — это десять арен по всей округе. Хороший летун должен знать каждую."),
+                    new Line(Ko, "Облети восемь. Только не врежься в колонну!") },
+            new[] { new Line(Ko, "Восемь арен! Ты теперь знаешь округу лучше меня. Держи.") },
+            new[] { ("rowan", 4) });
     }
 
     // Возвращает true, если NPC — квестодатель и разговор состоялся.
@@ -175,6 +220,9 @@ public class SideQuests : MonoBehaviour
         return true;
     }
 
+    public bool HasReady(string npcId) => all.Exists(q => q.giver == npcId && q.state == SQState.Ready);
+    public bool HasOffer(string npcId) => all.Exists(q => q.giver == npcId && q.state == SQState.Available);
+
     // Значок над головой квестодателя: "?" — есть поручение, "!" — можно сдать.
     public string Indicator(string npcId)
     {
@@ -187,7 +235,8 @@ public class SideQuests : MonoBehaviour
     {
         q.state = SQState.Active;
         SFX.Play("quest", 0.5f);
-        HUD.ShowToast("Поручение: " + q.title + "  ·  [Z] — отслеживать", new Color(0.5f, 0.85f, 1f));
+        HUD.ShowToast((q.lesson ? "" : "Поручение: ") + q.title + "  ·  [Z] — отслеживать", new Color(0.5f, 0.85f, 1f));
+        if (q.lesson) { AcceptLesson(q); return; }
         switch (q.id)
         {
             case "sharp_herbs":
@@ -228,6 +277,8 @@ public class SideQuests : MonoBehaviour
     void Complete(SideQuest q)
     {
         q.state = SQState.Done;
+        // Реквизит урока (мишени, кольца, котёл) не остаётся в мире после сдачи.
+        if (q.lesson) ClearLesson();
         P.inventory.AddGold(q.gold);
         var rewards = new List<string> { q.gold + " галлеонов" };
         foreach (var (item, count) in q.items)
@@ -247,7 +298,7 @@ public class SideQuests : MonoBehaviour
             SFX.Voice("Alohomora");
         }
         SFX.Play("victory", 0.7f);
-        HUD.ShowToast($"Поручение выполнено: {q.title}! Награда: {string.Join(", ", rewards)}", new Color(0.5f, 1f, 0.6f));
+        HUD.ShowToast($"{(q.lesson ? "Сдано" : "Поручение выполнено")}: {q.title}! Награда: {string.Join(", ", rewards)}", new Color(0.5f, 1f, 0.6f));
         if (tracked == q) tracked = null;
     }
 
@@ -255,6 +306,13 @@ public class SideQuests : MonoBehaviour
     {
         if (q == null || q.state != SQState.Active) return;
         q.have += add;
+        if (q.have >= q.need) Ready(q);
+    }
+
+    void SetHave(SideQuest q, int value)
+    {
+        if (q == null || q.state != SQState.Active) return;
+        q.have = value;
         if (q.have >= q.need) Ready(q);
     }
 
@@ -268,6 +326,8 @@ public class SideQuests : MonoBehaviour
 
     void OnEnemyDied(Enemy e)
     {
+        if (e.kind == EnemyKind.ChronicleBoss) Progress(Q("head_bosses"), 1);
+        if (e.kind == EnemyKind.ChronicleMinion) Progress(Q("natsai_minions"), 1);
         if (e.kind == EnemyKind.DarkWizard) Progress(Q("hecat_duel"), 1);
         if (e.kind == EnemyKind.Spider) Progress(Q("garlick_spiders"), 1);
     }
@@ -297,8 +357,20 @@ public class SideQuests : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.Z)) CycleFocus();
         if (tracked != null && tracked.state != SQState.Active && tracked.state != SQState.Ready) tracked = null;
         foreach (var q in all)
-            if (q.state == SQState.Locked && qm.step >= q.unlockAt)
+            if (q.state == SQState.Locked && qm.step >= q.unlockAt && (q.prereq == null || System.Array.TrueForAll(q.prereq.Split(','), id => Q(id).state == SQState.Done))
+                && (!q.lesson || (QuestManager.I.Npc(q.giver) != null && QuestManager.I.Npc(q.giver).gameObject.activeInHierarchy)))
                 q.state = SQState.Available;
+        UpdateLessons();
+
+        for (int a = 0; a < WorldBuilder.ChroniclePositions.Length; a++)
+            if ((P.transform.position - WorldBuilder.ChroniclePositions[a]).sqrMagnitude < 30f * 30f) arenasSeen.Add(a);
+        SetHave(Q("kogawa_arenas"), arenasSeen.Count);
+        SetHave(Q("hecat_diary"), qm.diaryFound.Count);
+        int newSpells = 0;
+        foreach (var t in new[] { SpellType.Flipendo, SpellType.Petrificus, SpellType.Sectumsempra, SpellType.Descendo, SpellType.Confundo,
+            SpellType.Finite, SpellType.Wingardium, SpellType.Expulso, SpellType.Episkey, SpellType.Obliviate })
+            if (P.caster.Knows(t)) newSpells++;
+        SetHave(Q("ronen_spells"), newSpells);
 
         var ronen = Q("ronen_pages");
         if (ronen.state == SQState.Active)
@@ -358,6 +430,7 @@ public class SideQuests : MonoBehaviour
             var n = QuestManager.I.Npc(q.giver);
             return n != null ? n.transform.position : null;
         }
+        if (q.lesson) return LessonMarker(q);
         switch (q.id)
         {
             case "moon_alohomora":
@@ -383,6 +456,30 @@ public class SideQuests : MonoBehaviour
                 return best;
             case "kogawa_race": return raceIdx < race.Count && race[raceIdx] != null ? race[raceIdx].transform.position : null;
             case "seb_crypt": return CryptPos;
+            case "head_bosses": return QuestManager.I.ChronicleActive ? QuestManager.ChronicleSite(QuestManager.I.chronicleChapter) : null;
+            case "natsai_minions": return Nearest(EnemyKind.ChronicleMinion) ?? (QuestManager.I.ChronicleActive ? QuestManager.ChronicleSite(QuestManager.I.chronicleChapter) : null);
+            case "hecat_diary":
+            {
+                Vector3? bp = null; float bd4 = float.MaxValue;
+                for (int i = 0; i < QuestManager.DiaryPages.Length; i++)
+                {
+                    if (QuestManager.I.diaryFound.Contains(i)) continue;
+                    float d = (QuestManager.DiarySpot(i) - P.transform.position).sqrMagnitude;
+                    if (d < bd4) { bd4 = d; bp = QuestManager.DiarySpot(i); }
+                }
+                return bp;
+            }
+            case "kogawa_arenas":
+            {
+                Vector3? bp = null; float bd5 = float.MaxValue;
+                for (int a = 0; a < WorldBuilder.ChroniclePositions.Length; a++)
+                {
+                    if (arenasSeen.Contains(a)) continue;
+                    float d = (WorldBuilder.ChroniclePositions[a] - P.transform.position).sqrMagnitude;
+                    if (d < bd5) { bd5 = d; bp = WorldBuilder.ChroniclePositions[a]; }
+                }
+                return bp;
+            }
             case "hecat_duel": return Nearest(EnemyKind.DarkWizard) ?? WorldBuilder.ForestCenter;
             case "garlick_spiders": return Nearest(EnemyKind.Spider) ?? WorldBuilder.ForestCenter;
             case "ronen_pages":

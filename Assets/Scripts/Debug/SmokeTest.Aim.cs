@@ -12,8 +12,11 @@ public partial class SmokeTest
         DayNight.I.SetHour(13); DayNight.I.raining = false;
         p.Teleport(WorldBuilder.Courtyard + Vector3.up * .3f);
         var sq = SideQuests.I;
+        // Уроки и поручения Хроники проверяются своими тестами; здесь — восемь базовых поручений.
+        foreach (var extra in sq.all) if (extra.lesson || SideQuests.IsChronicle(extra)) extra.state = SQState.Done;
         foreach (var quest in sq.all)
         {
+            if (quest.lesson || SideQuests.IsChronicle(quest)) continue;
             quest.state = SQState.Locked;
             CheckLocation(!sq.Marker(quest).HasValue, "Locked quest hidden: " + quest.id);
             quest.state = SQState.Available;
@@ -23,6 +26,7 @@ public partial class SmokeTest
         yield return Shot("map-side-offers"); CastleMap.I.Close();
         foreach (var quest in sq.all)
         {
+            if (quest.lesson || SideQuests.IsChronicle(quest)) continue;
             CheckLocation(sq.TryTalk(q.Npc(quest.giver)), "Accept dialogue: " + quest.id);
             yield return RunDialogue();
             CheckLocation(sq.Marker(quest).HasValue, "Objective marker: " + quest.id);

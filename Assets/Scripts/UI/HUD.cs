@@ -286,11 +286,11 @@ public class HUD : MonoBehaviour
         GUI.DrawTexture(new Rect(0, 0, W * 0.7f, H), fadeLeft);
         float top = H * 0.1f;
         Text(new Rect(90 * S, top, W, 120 * S), "HOGWARTS LEGACY", sHuge, Gold);
-        Text(new Rect(96 * S, top + 110 * S, W, 60 * S), "мини-версия: метла, заклинания, Ранрок и Руквуд", sBig, new Color(0.85f, 0.85f, 0.95f));
+        Text(new Rect(96 * S, top + 110 * S, W, 60 * S), "мини-версия: 50 глав, 31 заклинание, директор и Пятый Хранитель", sBig, new Color(0.85f, 0.85f, 0.95f));
         float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 3f);
-        Text(new Rect(96 * S, top + 550 * S, W, 50 * S), "ENTER — новая игра · F9 — загрузить прогресс", sMed, new Color(1, 1, 1, pulse));
-        Text(new Rect(96 * S, top + 475 * S, 300 * S, 40 * S), "Сложность:", sSmall, new Color(0.85f, 0.85f, 0.95f));
-        DifficultyRow(250 * S, top + 465 * S, true);
+        Text(new Rect(96 * S, top + 620 * S, W, 50 * S), "ENTER — новая игра · F9 — загрузить прогресс", sMed, new Color(1, 1, 1, pulse));
+        Text(new Rect(96 * S, top + 555 * S, 300 * S, 40 * S), "Сложность:", sSmall, new Color(0.85f, 0.85f, 0.95f));
+        DifficultyRow(250 * S, top + 545 * S, true);
         // Выбор героя: мальчик или девочка.
         bool fem = GameManager.I.player.female;
         Text(new Rect(96 * S, top + 190 * S, 300 * S, 40 * S), "Твой герой:", sSmall, new Color(0.85f, 0.85f, 0.95f));
@@ -304,11 +304,12 @@ public class HUD : MonoBehaviour
             Text(b, opts[i], sMed, on ? Color.white : new Color(0.75f, 0.75f, 0.8f), TextAnchor.MiddleCenter);
             if (GUI.Button(b, GUIContent.none, GUIStyle.none)) PickGender(i == 1);
         }
-        Box(new Rect(86 * S, top + 245 * S, 830 * S, 205 * S), new Color(0.035f, 0.045f, 0.075f, 1));
-        Text(new Rect(96 * S, top + 250 * S, 800 * S, 35 * S), "Скин героя · Q / E — переключить", sSmall, Gold);
+        int skinRows = (PlayerController.SkinNames.Length + 3) / 4;
+        Box(new Rect(86 * S, top + 245 * S, 870 * S, (55 + skinRows * 38) * S), new Color(0.035f, 0.045f, 0.075f, 1));
+        Text(new Rect(96 * S, top + 250 * S, 800 * S, 35 * S), $"Скин героя ({PlayerController.SkinNames.Length}) · Q / E — переключить", sSmall, Gold);
         for (int i = 0; i < PlayerController.SkinNames.Length; i++)
         {
-            var b = new Rect((96 + (i % 3) * 270) * S, top + (290 + (i / 3) * 50) * S, 260 * S, 44 * S);
+            var b = new Rect((96 + (i % 4) * 213) * S, top + (288 + (i / 4) * 38) * S, 205 * S, 34 * S);
             bool on = GameManager.I.player.skin == i;
             Box(b, on ? Gold : new Color(0.22f, 0.27f, 0.35f, 1));
             Box(new Rect(b.x + 2 * S, b.y + 2 * S, b.width - 4 * S, b.height - 4 * S),
@@ -594,7 +595,7 @@ public class HUD : MonoBehaviour
             }
             if (open.Count > 0)
                 Text(new Rect(r.x + 4 * S, y, w, 26 * S), (mainFocus ? $"Поручений: {open.Count}" : "Сюжет — в фоне") + "  ·  [Z] сменить задание  ·  [O] журнал", sTiny, new Color(0.7f, 0.75f, 0.85f));
-            var rt = sq.RaceTimer();
+            var rt = sq.RaceTimer() ?? sq.LessonTimer();
             if (rt != null) Text(new Rect(0, 150 * S, W, 40 * S), rt, sBig, new Color(1f, 0.85f, 0.4f), TextAnchor.MiddleCenter);
             if (!mainFocus)
             {
@@ -710,7 +711,9 @@ public class HUD : MonoBehaviour
         Text(new Rect(0, H * 0.47f, W, 36 * S), "Сложность (можно менять в любой момент):", sSmall, new Color(0.85f, 0.85f, 0.95f), TextAnchor.MiddleCenter);
         DifficultyRow((W - 4 * 190 * S) / 2f + 7 * S, H * 0.47f + 38 * S, false);
         if (GUI.Button(new Rect((W - bw) / 2, H * 0.62f, bw, 56 * S), "Продолжить (Esc)")) GameState.Set(GameMode.Play);
-        if (GUI.Button(new Rect((W - bw) / 2, H * 0.62f + 70 * S, bw, 56 * S), "Выйти из игры"))
+        if (GUI.Button(new Rect((W - bw) / 2, H * 0.62f + 70 * S, bw, 56 * S), "Накрутить +1 000 000 галлеонов"))
+            GameManager.I.player.inventory.Cheat();
+        if (GUI.Button(new Rect((W - bw) / 2, H * 0.62f + 140 * S, bw, 56 * S), "Выйти из игры"))
         {
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
@@ -734,7 +737,7 @@ public class HUD : MonoBehaviour
         float W = Screen.width, H = Screen.height;
         Box(new Rect(0, 0, W, H), new Color(0.02f, 0.02f, 0.06f, 0.55f));
         Text(new Rect(0, H * 0.2f, W, 120 * S), "ПОБЕДА!", sHuge, Gold, TextAnchor.MiddleCenter);
-        Text(new Rect(0, H * 0.2f + 120 * S, W, 60 * S), "Разлом закрыт. Хогвартс спасён.", sBig, Color.white, TextAnchor.MiddleCenter);
+        Text(new Rect(0, H * 0.2f + 120 * S, W, 60 * S), q.victoryLine, sBig, Color.white, TextAnchor.MiddleCenter);
         int sec = Mathf.RoundToInt(q.playTime);
         string stats = $"Факультет: {(q.house >= 0 ? Houses.Names[q.house] : "—")}\n" +
                        $"Время: {sec / 60}:{sec % 60:00}\n" +

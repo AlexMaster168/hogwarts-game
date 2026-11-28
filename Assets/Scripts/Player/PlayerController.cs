@@ -70,9 +70,20 @@ public class PlayerController : MonoBehaviour, ISpellTarget
 
     public bool female;
     public int skin;
-    public static readonly string[] SkinNames = { "Школьный", "Аврор", "Следопыт", "Теневой ниндзя", "Профессор", "Праздничный", "Зельевар", "Восточный маг", "Путешественник" };
-    static readonly string[] MaleSkins = { "rpg_wizard", "oldclassy_male", "rpg_rogue", "ninja_male", "doctor_male_old", "suit_male", "chef_male", "kimono_male", "casual_male" };
-    static readonly string[] FemaleSkins = { "witch", "oldclassy_female", "casual2_female", "ninja_male", "casual3_female", "suit_female", "worker_female", "kimono_female", "casual_female" };
+    public static readonly string[] SkinNames = { "Школьный", "Аврор", "Следопыт", "Теневой ниндзя", "Профессор", "Праздничный", "Зельевар", "Восточный маг", "Путешественник",
+        "Гриффиндорец", "Слизеринец", "Когтевранец", "Пуффендуец", "Целитель", "Смотритель", "Гоблинский наёмник", "Тёмный маг", "Призрак замка", "Золотой Хранитель", "Студент-маггл",
+        "Ледяной маг", "Кровавый лорд", "Лесной друид", "Звездочёт" };
+    static readonly string[] MaleSkins = { "rpg_wizard", "oldclassy_male", "rpg_rogue", "ninja_male", "doctor_male_old", "suit_male", "chef_male", "kimono_male", "casual_male",
+        "rpg_wizard", "rpg_wizard", "rpg_wizard", "rpg_wizard", "doctor_male_young", "worker_male", "goblin_male", "ninja_male", "oldclassy_male", "oldclassy_male", "casual2_male",
+        "kimono_male", "suit_male", "rpg_rogue", "rpg_wizard" };
+    static readonly string[] FemaleSkins = { "witch", "oldclassy_female", "casual2_female", "ninja_male", "casual3_female", "suit_female", "worker_female", "kimono_female", "casual_female",
+        "witch", "witch", "witch", "witch", "casual3_female", "worker_female", "goblin_male", "ninja_male", "oldclassy_female", "oldclassy_female", "casual2_female",
+        "kimono_female", "suit_female", "casual2_female", "witch" };
+    // Цветовые вариации: null — оригинальные цвета модели.
+    static readonly Color?[] SkinTints = { null, null, null, null, null, null, null, null, null,
+        new Color(1f, 0.45f, 0.4f), new Color(0.45f, 0.95f, 0.5f), new Color(0.45f, 0.6f, 1.1f), new Color(1.1f, 0.95f, 0.4f), new Color(1.05f, 1.05f, 1.1f), null, null,
+        new Color(0.35f, 0.32f, 0.38f), new Color(0.7f, 0.85f, 1.2f), new Color(1.25f, 1f, 0.45f), null,
+        new Color(0.6f, 0.9f, 1.25f), new Color(0.9f, 0.25f, 0.3f), new Color(0.55f, 0.95f, 0.45f), new Color(0.55f, 0.5f, 1.1f) };
     public void SetSkin(int value)
     {
         skin = Mathf.Clamp(value, 0, SkinNames.Length - 1);
@@ -97,7 +108,8 @@ public class PlayerController : MonoBehaviour, ISpellTarget
         model.localRotation = Quaternion.identity;
         model.localPosition = Vector3.zero;
         string role = (f ? FemaleSkins : MaleSkins)[Mathf.Clamp(skin, 0, SkinNames.Length - 1)];
-        visual = CharacterVisual.Attach(model, role, f ? 1.7f : 1.75f, parts, true);
+        int si = Mathf.Clamp(skin, 0, SkinNames.Length - 1);
+        visual = CharacterVisual.Attach(model, role, role == "goblin_male" ? 1.45f : f ? 1.7f : 1.75f, parts, true, SkinTints[si]);
         model.localRotation = rot;
         model.localPosition = pos;
         if (visual != null) visual.broom = broom.transform;
@@ -342,6 +354,13 @@ public class PlayerController : MonoBehaviour, ISpellTarget
     }
 
     // Холод ледяных врагов: герой бегает почти вдвое медленнее.
+    // Фините Инкантатем на себя: снимает холод и горение от вражеских чар.
+    public void ClearDebuffs()
+    {
+        if (chillT > 0f) HUD.Float(transform.position + Vector3.up * 2.5f, "Чары сняты", Color.white);
+        chillT = 0f;
+    }
+
     public float chillT;
     public void Chill(float t)
     {

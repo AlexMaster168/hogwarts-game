@@ -16,6 +16,9 @@ public partial class QuestManager
     GameObject clue;
     public string InteractionHint()
     {
+        var lessonHint = SideQuests.I != null ? SideQuests.I.LessonHint() : null;
+        if(lessonHint!=null)return lessonHint;
+        if(ChronicleActive)return ChronicleHint();
         if(SagaActive)return SagaHint();
         if(HorrorActive)return HorrorHint();
         if(Chapter3Active)return HintCh3();
@@ -74,6 +77,8 @@ public partial class QuestManager
     }
     public bool InteractExtension()
     {
+        if(SideQuests.I!=null&&SideQuests.I.LessonInteract())return true;
+        if(ChronicleActive)return InteractChronicle();
         if(SagaActive)return InteractSaga();
         if(HorrorActive)return InteractHorror();
         if(Chapter3Active)return InteractCh3();

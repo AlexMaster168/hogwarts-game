@@ -52,6 +52,16 @@ public class RoomServices : MonoBehaviour
         ("Бронзовая обсерватория",WorldBuilder.SagaPositions[1]+Vector3.back*22,"Глава 8: сломанный механизм и часовщик."),
         ("Зеркальный монастырь",WorldBuilder.SagaPositions[2]+Vector3.back*22,"Глава 9: свет, тени и Регент."),
         ("Архив гроз",WorldBuilder.SagaPositions[3]+Vector3.back*22,"Глава 10: проводники и последняя страница."),
+        ("Зал гаргулий",WorldBuilder.ChroniclePositions[0]+Vector3.back*24,QuestManager.ChronicleChaptersAt(0)),
+        ("Звёздная площадь",WorldBuilder.ChroniclePositions[1]+Vector3.back*24,QuestManager.ChronicleChaptersAt(1)),
+        ("Колодец звёзд",WorldBuilder.ChroniclePositions[2]+Vector3.back*24,QuestManager.ChronicleChaptersAt(2)),
+        ("Бастион серых мантий",WorldBuilder.ChroniclePositions[3]+Vector3.back*24,QuestManager.ChronicleChaptersAt(3)),
+        ("Затонувший храм",WorldBuilder.ChroniclePositions[4]+Vector3.back*24,QuestManager.ChronicleChaptersAt(4)),
+        ("Пепельный курган",WorldBuilder.ChroniclePositions[5]+Vector3.back*24,QuestManager.ChronicleChaptersAt(5)),
+        ("Лаборатория изменника",WorldBuilder.ChroniclePositions[6]+Vector3.back*24,QuestManager.ChronicleChaptersAt(6)),
+        ("Корни мира",WorldBuilder.ChroniclePositions[7]+Vector3.back*24,QuestManager.ChronicleChaptersAt(7)),
+        ("Небесная обсерватория",WorldBuilder.ChroniclePositions[8]+Vector3.back*24,QuestManager.ChronicleChaptersAt(8)),
+        ("Врата Сердца",WorldBuilder.ChroniclePositions[9]+Vector3.back*24,QuestManager.ChronicleChaptersAt(9)),
     };
     void Awake(){I=this;visited.Add("Двор");}
     void Update()

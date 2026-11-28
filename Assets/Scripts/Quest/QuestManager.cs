@@ -17,7 +17,9 @@ public partial class QuestManager : MonoBehaviour
         Ch7Call, Ch7Guard, Ch7Puzzle, Ch7Memory, Ch7Boss, Ch7Seal, Ch7Return,
         Ch8Call, Ch8Guard, Ch8Puzzle, Ch8Memory, Ch8Boss, Ch8Seal, Ch8Return,
         Ch9Call, Ch9Guard, Ch9Puzzle, Ch9Memory, Ch9Boss, Ch9Seal, Ch9Return,
-        Ch10Call, Ch10Guard, Ch10Puzzle, Ch10Memory, Ch10Boss, Ch10Seal, Ch10Return
+        Ch10Call, Ch10Guard, Ch10Puzzle, Ch10Memory, Ch10Boss, Ch10Seal, Ch10Return,
+        // Главы XI–L: номер главы и этап хранятся в chronicleChapter/chronicleStage.
+        Chronicle
     }
 
     public Step step;
@@ -100,6 +102,8 @@ public partial class QuestManager : MonoBehaviour
         }
         Add(NPC.Spawn("sharp", "Профессор Шарп", WorldBuilder.Courtyard + new Vector3(-12, 0, 28), new Color(0.15f, 0.25f, 0.2f), Figures.Skin,
             new Color(0.5f, 0.5f, 0.5f), Houses.Main[1], false, default, "Зельеварение — точная наука. Никаких махов палочкой.", "Не трогай котёл."));
+        Add(NPC.Spawn("headmaster", Head, HeadmasterHome, new Color(0.2f, 0.15f, 0.35f), Figures.Skin,
+            new Color(0.75f, 0.75f, 0.78f), new Color(0.75f, 0.6f, 0.2f), true, new Color(0.2f, 0.15f, 0.35f), "Хогвартс помнит всех, кто его защищал.", "Портреты болтливы. Не верь всему, что они шепчут."));
         Add(NPC.Spawn("ronen", "Профессор Ронен", new Vector3(6, 0.12f, 42), new Color(0.3f, 0.15f, 0.35f), new Color(0.55f, 0.38f, 0.26f),
             new Color(0.1f, 0.1f, 0.1f), Houses.Main[2], false, default, "Заклинания — это искусство!", "Вингардиум Левиоса! Не Левиоса́, а Левио́са."));
         Add(NPC.Spawn("moon", "Смотритель Мун", WorldBuilder.Courtyard + new Vector3(-8, 0, 2), new Color(0.3f, 0.25f, 0.18f), Figures.Skin,
@@ -140,7 +144,7 @@ public partial class QuestManager : MonoBehaviour
         ["natsai"] = "casual_female", ["student0"] = "casual2_male", ["student1"] = "casual3_female", ["student2"] = "casual_male",
         ["student3"] = "casual2_female", ["villager0"] = "worker_male", ["villager1"] = "chef_male", ["villager2"] = "worker_female",
         ["pippin"] = "doctor_male_old", ["tomes"] = "oldclassy_female", ["spintwitches"] = "casual2_male", ["gladrags"] = "suit_female",
-        ["shady"] = "ninja_male", ["darkcamp"] = "rpg_rogue", ["darkgear"] = "witch", ["sharp"] = "doctor_male_young", ["ronen"] = "suit_male", ["garlick"] = "kimono_female", ["moon"] = "worker_male",
+        ["shady"] = "ninja_male", ["darkcamp"] = "rpg_rogue", ["darkgear"] = "witch", ["sharp"] = "doctor_male_young", ["headmaster"] = "oldclassy_male", ["ronen"] = "suit_male", ["garlick"] = "kimono_female", ["moon"] = "worker_male",
         ["keeper_rackham"] = "oldclassy_male", ["keeper_bakar"] = "kimono_male", ["keeper_niamh"] = "witch",
         ["pupil0"] = "casual3_female", ["pupil1"] = "casual2_male", ["pupil2"] = "casual_female", ["pupil3"] = "casual_male",
     };
@@ -150,7 +154,7 @@ public partial class QuestManager : MonoBehaviour
         foreach (var kv in npcs)
         {
             if (Roles.TryGetValue(kv.Key, out var role))
-                kv.Value.UseModel(role, 1.8f, kv.Key == "darkcamp" ? new Color(0.35f, 0.5f, 0.35f) : kv.Key == "darkgear" ? new Color(0.45f, 0.3f, 0.45f) : null);
+                kv.Value.UseModel(role, 1.8f, kv.Key == "darkcamp" ? new Color(0.35f, 0.5f, 0.35f) : kv.Key == "darkgear" ? new Color(0.45f, 0.3f, 0.45f) : kv.Key == "headmaster" ? new Color(0.55f, 0.5f, 0.85f) : null);
             if (kv.Key.StartsWith("keeper_")) kv.Value.MakeGhost(Trials.Colors[System.Array.IndexOf(Trials.Ids, kv.Key.Substring(7))]);
         }
     }
@@ -170,11 +174,13 @@ public partial class QuestManager : MonoBehaviour
     {
         ClearHorrorEncounter();
         ClearSaga();
+        ClearChronicle();
         step = s;
         talkTarget = null;
         progress = "";
         hasMarker = false;
         if (SagaActive) ConfigureSaga(s);
+        else if (ChronicleActive) ConfigureChronicle();
         else switch (s)
         {
             case Step.MeetFig:
@@ -300,6 +306,7 @@ public partial class QuestManager : MonoBehaviour
                 checkpoint = WorldBuilder.Courtyard;
                 break;
         }
+        if (s == Step.Free) RefreshChronicleNpcs();
         if (announce)
         {
             int reward = s == Step.Free ? 2000 : 100 + (int)s * 25;
@@ -343,6 +350,7 @@ public partial class QuestManager : MonoBehaviour
     {
         if (!GameState.Playing) return;
         if (UpdateSaga()) return;
+        if (UpdateChronicle()) return;
         if (UpdateHorror()) return;
         playTime += Time.deltaTime;
         if (UpdateExtension()) return;
@@ -463,8 +471,27 @@ public partial class QuestManager : MonoBehaviour
     }
 
     // Разговор с NPC (по E).
-    public void Talk(NPC npc)
+    public void Talk(NPC npc) => Talk(npc, false);
+
+    // Персонаж может начать новую сюжетную арку на свободной прогулке.
+    bool StartsArc(NPC npc) => step == Step.Free && ((npc.id == "fig" && !sagaComplete) || (npc.id == "hecat" && !horrorComplete)
+        || (npc.id == "sharp" && sagaComplete && !chronicleComplete));
+
+    void Talk(NPC npc, bool storyOnly)
     {
+        if (!storyOnly)
+        {
+            // Готовое поручение сдаётся раньше, чем стартует новая арка у того же NPC.
+            if (npc.id != talkTarget && SideQuests.I.HasReady(npc.id) && SideQuests.I.TryTalk(npc)) return;
+            // Если у наставника есть и урок, и новая арка — спрашиваем, с чего начать.
+            if (npc.id != talkTarget && SideQuests.I.HasOffer(npc.id) && StartsArc(npc))
+            {
+                Dialogue.Choice(npc.displayName, "С чего начнём?", new[] { "Продолжить сюжет", "Урок или поручение" },
+                    i => { if (i == 0) Talk(npc, true); else SideQuests.I.TryTalk(npc); });
+                return;
+            }
+        }
+        if (TalkChronicle(npc)) return;
         if (TalkSaga(npc)) return;
         if (TalkExtension(npc)) return;
         if (TalkHorror(npc)) return;
@@ -491,7 +518,7 @@ public partial class QuestManager : MonoBehaviour
         }
         if (npc.id != talkTarget)
         {
-            Dialogue.Show(null, new Line(npc.displayName, npc.RandomIdle()));
+            Dialogue.Show(null, new Line(npc.displayName, Rumor(npc) ?? npc.RandomIdle()));
             return;
         }
         switch (step)

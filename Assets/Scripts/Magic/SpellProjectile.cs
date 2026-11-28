@@ -5,7 +5,11 @@ public enum SpellType
 {
     Basic, Incendio, Levioso, Depulso, Confringo, Ancient, Stupefy, EnemyBolt, EnemyCurse,
     Expelliarmus, Accio, Diffindo, Glacius, Bombarda, Imperio, Crucio, AvadaKedavra, Patronus, Arresto,
-    Lumos, Reparo, Aguamenti, Reducto, Incarcerous, Rictusempra
+    Lumos, Reparo, Aguamenti, Reducto, Incarcerous, Rictusempra,
+    // Арка «Измена»: канонные чары из мира волшебников.
+    Sectumsempra, Petrificus, Flipendo, Expulso, Descendo, Confundo, Obliviate, Finite, Wingardium, Episkey,
+    // Чары, которые дают только на уроках преподавателей.
+    Silencio, Tarantallegra, Herbivicus, Ventus
 }
 
 public struct SpellHit
@@ -122,7 +126,7 @@ public class SpellProjectile : MonoBehaviour
     void Impact(Vector3 point, ISpellTarget target)
     {
         done = true;
-        float aoe = type == SpellType.Confringo ? 4.5f : type == SpellType.Bombarda ? 7f : 0f;
+        float aoe = type == SpellType.Confringo || type == SpellType.Expulso ? 4.5f : type == SpellType.Bombarda ? 7f : type == SpellType.Herbivicus ? 4f : type == SpellType.Ventus ? 3.5f : 0f;
         if (aoe > 0f)
         {
             aoeBuf.Clear();

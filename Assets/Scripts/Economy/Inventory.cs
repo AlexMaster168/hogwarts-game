@@ -73,6 +73,15 @@ public class Inventory : MonoBehaviour
         if (at.HasValue) HUD.Float(at.Value, "+" + n + " г.", new Color(1f, 0.85f, 0.3f));
     }
 
+    // Чит-кнопка из паузы и инвентаря: миллион галлеонов (не считается заработанным).
+    public const int CheatAmount = 1000000;
+    public void Cheat()
+    {
+        galleons = (int)Mathf.Min(int.MaxValue - 1, (long)galleons + CheatAmount);
+        HUD.ShowToast($"+{CheatAmount:N0} галлеонов! Теперь у тебя {galleons:N0}", new Color(1f, 0.85f, 0.3f));
+        SFX.Play("pickup", 0.6f);
+    }
+
     public bool Owns(ItemDef d) => owned.Contains(d.id) || (d.kind == ItemKind.Book && pc.caster.Knows(d.spell));
 
     public string CantBuyReason(ItemDef d)
