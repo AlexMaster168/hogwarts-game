@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 // Игрок: ходьба/бег/прыжок/перекат, метла, зелья, получение урона.
@@ -15,6 +15,8 @@ public class PlayerController : MonoBehaviour, ISpellTarget
     public CharacterVisual visual;
 
     public bool hasBroom, onBroom;
+    // Верховое животное или летающая машина: летают как метла, но быстрее и со своей моделью.
+    public Mount mount;
     public bool ancientUnlocked;
     public float ancient;
     public NPC nearbyNpc;
@@ -182,8 +184,11 @@ public class PlayerController : MonoBehaviour, ISpellTarget
         {
             var door = CastleDoor.Nearby(transform.position);
             var vault = LockedVault.Nearby(transform.position);
-            if (door != null) door.Use(this);
+            var ride = mount == null ? Mount.Nearby(transform.position) : null;
+            if (mount != null) Dismount();
+            else if (door != null) door.Use(this);
             else if (vault != null) vault.Use(this);
+            else if (ride != null && nearbyNpc == null) ride.Use(this);
             else if (QuestManager.I.InteractExtension()) { }
             else if (Activities.TryInteract(this)) { }
             else if (RoomServices.TryUse(this)) { }
@@ -255,7 +260,7 @@ public class PlayerController : MonoBehaviour, ISpellTarget
     void UpdateBroom(float dt)
     {
         var inp = new Vector3(Input.GetAxisRaw("Horizontal"), 0, Input.GetAxisRaw("Vertical"));
-        float maxSpeed = (Input.GetKey(KeyCode.LeftShift) ? 32f : 18f) * inventory.BroomMult;
+        float maxSpeed = (Input.GetKey(KeyCode.LeftShift) ? 32f : 18f) * (mount != null ? Mathf.Max(mount.speed, inventory.BroomMult) : inventory.BroomMult);
         var dir = cam.Forward * inp.z + cam.Right * inp.x * 0.8f;
         float vert = (Input.GetKey(KeyCode.Space) ? 1f : 0f) - (Input.GetKey(KeyCode.LeftControl) ? 1f : 0f);
         dir += Vector3.up * vert * 0.8f;
@@ -269,8 +274,30 @@ public class PlayerController : MonoBehaviour, ISpellTarget
         transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(face.normalized), 5f * dt);
     }
 
+    public void Ride(Mount m)
+    {
+        if (onBroom && mount == null) { onBroom = false; broom.SetActive(false); }
+        mount = m;
+        onBroom = true;
+        velocity = Vector3.up * 6f + new Vector3(velocity.x, 0, velocity.z);
+        FX.Burst(transform.position + Vector3.up, new Color(0.8f, 0.9f, 1f), 30, 3f);
+    }
+
+    public void Dismount()
+    {
+        if (mount == null) return;
+        var m = mount;
+        mount = null;
+        onBroom = false;
+        velocity = Vector3.zero;
+        model.localRotation = Quaternion.identity;
+        m.Leave(this);
+        SFX.Play("broom", 0.5f);
+    }
+
     public void ToggleBroom()
     {
+        if (mount != null) { Dismount(); return; }
         if (!hasBroom)
         {
             HUD.ShowToast("Метлы пока нет — её выдаст мадам Когава", new Color(0.8f, 0.8f, 0.8f));
@@ -420,7 +447,8 @@ public class PlayerController : MonoBehaviour, ISpellTarget
 
     void OnDied()
     {
-        if (onBroom) ToggleBroom();
+        if (mount != null) Dismount();
+        else if (onBroom) ToggleBroom();
         if (visual != null) visual.SetDead(true);
         GameState.Set(GameMode.Dead);
     }

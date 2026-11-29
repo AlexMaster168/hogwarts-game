@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 public class RoomServices : MonoBehaviour
@@ -63,7 +63,11 @@ public class RoomServices : MonoBehaviour
         ("Небесная обсерватория",WorldBuilder.ChroniclePositions[8]+Vector3.back*24,QuestManager.ChronicleChaptersAt(8)),
         ("Врата Сердца",WorldBuilder.ChroniclePositions[9]+Vector3.back*24,QuestManager.ChronicleChaptersAt(9)),
     };
-    void Awake(){I=this;visited.Add("Двор");}
+    void Awake(){I=this;useGUILayout=false;visited.Add("Двор");}
+    // Окна услуг нарисованы в пикселях 900p: масштабируем целиком под экран и размер шрифта из настроек.
+    static float K=>Mathf.Max(.6f,Screen.height/900f)*GameSettings.FontScale;
+    static float LW=>Screen.width/K;
+    static float LH=>Screen.height/K;
     void Update()
     {
         if(!GameState.Playing)return;
@@ -173,7 +177,7 @@ public class RoomServices : MonoBehaviour
     void DrawLibrary(PlayerController p)
     {
         var list=p.caster.catalog.FindAll(s=>!s.unforgivable&&!s.special);
-        var w=new Rect((Screen.width-620)/2f,(Screen.height-640)/2f,620,640);
+        var w=new Rect((LW-620)/2f,(LH-640)/2f,620,640);
         GUI.color=new Color(.04f,.05f,.09f,.97f);GUI.DrawTexture(w,Texture2D.whiteTexture);GUI.color=Color.white;
         GUI.Box(w,"Библиотека — изучение заклинаний");GUI.BeginGroup(w);
         GUI.Label(new Rect(25,30,570,45),$"Галлеоны: {p.inventory.galleons} · Цена одного заклинания: {StudyPrice} г.\nНепростительные — у тёмных магов (карта [V]), Патронус — в Омуте памяти.");
@@ -199,8 +203,9 @@ public class RoomServices : MonoBehaviour
     {
         if(GameState.Mode!=GameMode.Service)return;
         GUI.depth=-20;
+        GUI.matrix=Matrix4x4.Scale(new Vector3(K,K,1));
         if(room=="Библиотека"){DrawLibrary(GameManager.I.player);return;}
-        var w=new Rect((Screen.width-540)/2f,(Screen.height-390)/2f,540,390);
+        var w=new Rect((LW-540)/2f,(LH-390)/2f,540,390);
         GUI.Box(w,room+" — услуги");GUI.BeginGroup(w);
         var p=GameManager.I.player;
         GUI.Label(new Rect(25,35,490,45),$"Галлеоны: {p.inventory.galleons} · Травы: {herbs}\nF5 — сохранить · F9 — загрузить (после закрытия)");

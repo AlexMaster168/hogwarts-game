@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -23,7 +23,7 @@ using UnityEngine;
     public int matchWins,matchGames,accioBest,accioRuns;
     public int difficulty=1;
     public bool[] trials;
-    public string[] spells,owned,visited;
+    public string[] spells,owned,visited,layout;
     public Vector3[] openedChests;
     public int[] collectedPages;
     public SaveEntry[] potions,equipped,side;
@@ -55,7 +55,7 @@ public class SaveGame : MonoBehaviour
             herbs=RoomServices.I.herbs,seals=q.seals,position=p.transform.position,health=p.health.current,playTime=q.playTime,
             harvestRemaining=Mathf.Max(0,RoomServices.I.harvestReady-Time.time),mealRemaining=Mathf.Max(0,RoomServices.I.mealReady-Time.time),
             broom=p.hasBroom,female=p.female,alohomora=p.alohomora,vaults=LockedVault.All.Select(v=>v.open).ToArray(),difficulty=Difficulty.Index,ancient=p.ancientUnlocked,protego=p.caster.protegoLearned,trials=Trials.I.done.ToArray(),
-            spells=p.caster.learned.Select(s=>s.type.ToString()).ToArray(),owned=inv.owned.ToArray(),visited=RoomServices.I.visited.ToArray(),
+            spells=p.caster.learned.Select(s=>s.type.ToString()).ToArray(),layout=p.caster.SaveLayout(),owned=inv.owned.ToArray(),visited=RoomServices.I.visited.ToArray(),
             potions=inv.potions.Select(x=>new SaveEntry{id=x.Key,count=x.Value}).ToArray(),
             equipped=inv.equipped.Select(x=>new SaveEntry{id=x.Value,count=(int)x.Key}).ToArray(),
             side=SideQuests.I.all.Where(x=>x.state==SQState.Done).Select(x=>new SaveEntry{id=x.id,count=x.have}).ToArray(),
@@ -103,14 +103,15 @@ public class SaveGame : MonoBehaviour
         foreach(var t in FieldGuidePage.All.ToArray())if(t!=null)Destroy(t.gameObject);
         yield return null;
         var p=GameManager.I.player;var inv=p.inventory;var q=QuestManager.I;
+        p.Dismount();
         q.house=d.house;if(d.house>=0)p.SetHouse(d.house);q.pages=d.pages;q.enemiesDefeated=d.defeated;q.playTime=d.playTime;
         p.SetGender(d.female);
         p.SetSkin(d.skin);
         Difficulty.Set(d.difficulty);
         p.hasBroom=d.broom;p.ancientUnlocked=d.ancient;p.caster.protegoLearned=d.protego;
         p.caster.learned.Clear();foreach(var s in p.caster.catalog)s.learned=false;
-        foreach(var s in d.spells)if(Enum.TryParse(s,out SpellType t))p.caster.Learn(t);
-        p.caster.page=0;inv.owned.Clear();foreach(var id in d.owned)if(ItemDB.Get(id)!=null)inv.owned.Add(id);
+        foreach(var s in d.spells)if(Enum.TryParse(s,out SpellType t))p.caster.Learn(t,true);
+        p.caster.LoadLayout(d.layout);inv.owned.Clear();foreach(var id in d.owned)if(ItemDB.Get(id)!=null)inv.owned.Add(id);
         Progression.I.Restore(d.level>0?d.level:1,d.xp);
         inv.equipped.Clear();p.health.max=Progression.BaseHp;
         foreach(var x in d.equipped??Array.Empty<SaveEntry>())if(inv.owned.Contains(x.id))inv.Equip(ItemDB.Get(x.id));

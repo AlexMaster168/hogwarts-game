@@ -11,7 +11,7 @@ public class SpellSlot
     public Color color;
 }
 
-// Заклинания игрока. Выученные раскладываются по наборам из 4 штук (Tab — следующий набор, 1–4 — каст).
+// Заклинания игрока. 12 наборов по 4 ячейки (Tab / Shift+Tab — набор, 1–4 — каст). Раскладку игрок меняет в книге наборов [C].
 public class SpellCaster : MonoBehaviour
 {
     public PlayerController pc;
@@ -26,7 +26,11 @@ public class SpellCaster : MonoBehaviour
     public bool InParryWindow => ShieldActive && Time.time - shieldStart < 0.35f;
     public Vector3 AimFlatDir { get; private set; } = Vector3.forward;
     public float basicCd;
-    public int Pages => Mathf.Max(1, (learned.Count + 3) / 4);
+    public const int SetCount = 12, SetSize = 4;
+    // Раскладка: тип заклинания в каждой из 48 ячеек (null — пусто). Одно заклинание можно положить в несколько наборов.
+    public readonly SpellType?[] layout = new SpellType?[SetCount * SetSize];
+    public int Pages => SetCount;
+    public int UsedSets { get { int n = 0; for (int i = 0; i < SetCount; i++) if (SetUsed(i)) n++; return n; } }
 
     public static readonly Color BasicColor = new(1f, 0.85f, 0.45f);
     static readonly KeyCode[] Keys = { KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3, KeyCode.Alpha4 };
@@ -105,18 +109,79 @@ public class SpellCaster : MonoBehaviour
 
     public SpellSlot Slot(SpellType t) => catalog.Find(s => s.type == t);
     public bool Knows(SpellType t) { var s = Slot(t); return s != null && s.learned; }
-    public SpellSlot PageSlot(int i) { int k = page * 4 + i; return k < learned.Count ? learned[k] : null; }
-    public string KeyFor(SpellSlot s) { int k = learned.IndexOf(s); return k < 0 ? "" : $"{k / 4 + 1}·{k % 4 + 1}"; }
+    public SpellSlot PageSlot(int i) => SlotAt(page, i);
+    public SpellSlot SlotAt(int set, int i)
+    {
+        var t = layout[set * SetSize + i];
+        if (!t.HasValue) return null;
+        var s = Slot(t.Value);
+        return s != null && s.learned ? s : null;
+    }
+    public bool SetUsed(int set) { for (int i = 0; i < SetSize; i++) if (SlotAt(set, i) != null) return true; return false; }
+    public int IndexOf(SpellType t) { for (int k = 0; k < layout.Length; k++) if (layout[k] == t) return k; return -1; }
+    public string KeyFor(SpellSlot s) { int k = IndexOf(s.type); return k < 0 ? "" : $"{k / 4 + 1}·{k % 4 + 1}"; }
 
-    public void Learn(SpellType t)
+    // Кладёт заклинание в первую свободную ячейку (если его ещё нет ни в одном наборе).
+    public int Place(SpellType t)
+    {
+        int at = IndexOf(t);
+        if (at >= 0) return at;
+        for (int k = 0; k < layout.Length; k++)
+            if (!layout[k].HasValue || SlotAt(k / SetSize, k % SetSize) == null) { layout[k] = t; return k; }
+        return -1;
+    }
+
+    public void Assign(int set, int i, SpellType? t) { layout[set * SetSize + i] = t; }
+
+    // Раскладка по порядку изучения — как было до книги наборов.
+    public void AutoLayout()
+    {
+        for (int k = 0; k < layout.Length; k++) layout[k] = null;
+        for (int k = 0; k < learned.Count && k < layout.Length; k++) layout[k] = learned[k].type;
+        page = 0;
+    }
+
+    // Tab — следующий непустой набор, Shift+Tab — предыдущий.
+    public void NextSet(int dir)
+    {
+        for (int step = 1; step <= SetCount; step++)
+        {
+            int k = ((page + dir * step) % SetCount + SetCount) % SetCount;
+            if (SetUsed(k)) { page = k; return; }
+        }
+    }
+
+    public string[] SaveLayout()
+    {
+        var a = new string[layout.Length];
+        for (int k = 0; k < a.Length; k++) a[k] = layout[k].HasValue ? layout[k].Value.ToString() : "";
+        return a;
+    }
+
+    public void LoadLayout(string[] a)
+    {
+        if (a == null || a.Length == 0) { AutoLayout(); return; }
+        for (int k = 0; k < layout.Length; k++)
+            layout[k] = k < a.Length && System.Enum.TryParse(a[k], out SpellType t) && Knows(t) ? t : (SpellType?)null;
+        foreach (var s in learned) Place(s.type);
+        page = 0;
+        if (!SetUsed(0)) NextSet(1);
+    }
+
+    public void Learn(SpellType t, bool silent = false)
     {
         var s = Slot(t);
         if (s == null || s.learned) return;
         s.learned = true;
         learned.Add(s);
-        page = (learned.Count - 1) / 4;
-        int k = learned.Count - 1;
-        HUD.ShowToast($"Новое заклинание: {s.name} — набор {k / 4 + 1}, клавиша {k % 4 + 1}", s.color);
+        int k = Place(t);
+        if (silent) return;
+        if (k >= 0)
+        {
+            page = k / SetSize;
+            HUD.ShowToast($"Новое заклинание: {s.name} — набор {k / 4 + 1}, клавиша {k % 4 + 1} · [C] — наборы", s.color);
+        }
+        else HUD.ShowToast($"Новое заклинание: {s.name} — положи его в набор в книге [C]", s.color);
     }
 
     public void LearnProtego()
@@ -138,9 +203,9 @@ public class SpellCaster : MonoBehaviour
         if (!GameState.Playing) return;
         UpdateTarget();
 
-        if (Input.GetKeyDown(KeyCode.Tab) && Pages > 1)
+        if (Input.GetKeyDown(KeyCode.Tab) && UsedSets > 1)
         {
-            page = (page + 1) % Pages;
+            NextSet(Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? -1 : 1);
             SFX.Play("book", 0.4f);
         }
 

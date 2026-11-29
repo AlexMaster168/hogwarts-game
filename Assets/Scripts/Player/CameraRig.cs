@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 // Камера от третьего лица с обходом стен. На титульнике/победе — облёт замка.
 public class CameraRig : MonoBehaviour
@@ -59,7 +59,11 @@ public class CameraRig : MonoBehaviour
         float dt = Time.unscaledDeltaTime;
         var want = target.position + Vector3.up * 1.6f;
         if (!init) { pivot = want; init = true; }
-        pivot = Vector3.Lerp(pivot, want, 1f - Mathf.Exp(-18f * dt));
+        // Плавность из настроек. По вертикали мягче: ступеньки и кочки не трясут картинку.
+        float rate = Mathf.Lerp(30f, 9f, GameSettings.CameraSmooth);
+        float kx = 1f - Mathf.Exp(-rate * dt), ky = 1f - Mathf.Exp(-rate * 0.55f * dt);
+        pivot = new Vector3(Mathf.Lerp(pivot.x, want.x, kx), Mathf.Lerp(pivot.y, want.y, ky), Mathf.Lerp(pivot.z, want.z, kx));
+        if ((pivot - want).sqrMagnitude > 64f) pivot = want;
         float wantDist = pc != null && pc.onBroom ? 7.5f : 5f;
         dist = Mathf.Lerp(dist, wantDist, 1f - Mathf.Exp(-4f * dt));
 
@@ -73,12 +77,19 @@ public class CameraRig : MonoBehaviour
             var h = obstacles[i];
             if (h.collider is CharacterController || h.collider.transform.IsChildOf(target)) continue;
             if (h.collider.GetComponentInParent<NPC>() != null) continue;
-            if (h.collider.bounds.size.y < 0.3f) continue;
+            var b = h.collider.bounds.size;
+            if (b.y < 0.3f) continue;
+            // Тонкие столбы, фонари, факелы и мелкие предметы не дёргают камеру к герою.
+            if (b.x < 0.9f && b.z < 0.9f) continue;
+            if (b.x < 1.4f && b.y < 1.4f && b.z < 1.4f) continue;
+            if (h.collider.GetComponentInParent<Enemy>() != null) continue;
             if (h.distance > 0f && h.distance < len) len = h.distance;
         }
         len = Mathf.Max(len, 0.5f);
         // Стена приближает камеру сразу, выход из проёма отдаляет плавно.
-        if (len < clearDistance) { clearDistance = len; distanceVelocity = 0f; }
+        // Сильно ближе — сразу (камера не должна залезать в стену), чуть ближе — быстро, но плавно.
+        if (len < clearDistance - 0.8f) { clearDistance = len; distanceVelocity = 0f; }
+        else if (len < clearDistance) { clearDistance = Mathf.Lerp(clearDistance, len, 1f - Mathf.Exp(-30f * dt)); distanceVelocity = 0f; }
         else clearDistance = Mathf.SmoothDamp(clearDistance, len, ref distanceVelocity, 0.22f, 30f, dt);
         len = clearDistance;
 

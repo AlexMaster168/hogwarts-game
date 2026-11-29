@@ -8,6 +8,7 @@ public static class PostFX
     public static Bloom Bloom { get; private set; }
     public static ColorGrading Grading { get; private set; }
     public static Vignette Vignette { get; private set; }
+    public static AmbientOcclusion AO { get; private set; }
 
     public static void Setup(Camera cam)
     {
@@ -39,7 +40,7 @@ public static class PostFX
         Vignette = Profile.AddSettings<Vignette>();
         Vignette.intensity.Override(0.26f);
         Vignette.smoothness.Override(0.4f);
-        var ao = Profile.AddSettings<AmbientOcclusion>();
+        var ao = AO = Profile.AddSettings<AmbientOcclusion>();
         ao.mode.Override(AmbientOcclusionMode.MultiScaleVolumetricObscurance);
         ao.intensity.Override(0.55f);
 

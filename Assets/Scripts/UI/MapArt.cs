@@ -1,15 +1,17 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 // Картинки для карты: снимок мира сверху (днём, без тумана) и стрелка «Вы здесь».
 public static class MapArt
 {
     // Область снимка совпадает с вкладкой «Окрестности».
-    public static readonly Rect World = new Rect(-300, -250, 600, 600);
+    public static readonly Rect World = new Rect(-500, -450, 1000, 1000);
+    // Что показывает вкладка «Окрестности» без зума: все точки перемещения и арены Хроники.
+    public static readonly Rect OutskirtsView = new Rect(-345, -330, 690, 670);
     static Texture2D aerial, arrow, ring;
 
     public static Texture2D Aerial
     {
-        get { if (aerial == null) aerial = RenderAerial(2048); return aerial; }
+        get { if (aerial == null) aerial = RenderAerial(3072); return aerial; }
     }
 
     public static void Prepare() { _ = Aerial; }
@@ -21,9 +23,9 @@ public static class MapArt
         cam.orthographic = true;
         cam.orthographicSize = World.height / 2f;
         cam.aspect = 1f;
-        cam.transform.SetPositionAndRotation(new Vector3(World.center.x, 260f, World.center.y), Quaternion.Euler(90, 0, 0));
+        cam.transform.SetPositionAndRotation(new Vector3(World.center.x, 420f, World.center.y), Quaternion.Euler(90, 0, 0));
         cam.nearClipPlane = 1f;
-        cam.farClipPlane = 600f;
+        cam.farClipPlane = 900f;
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = new Color(0.22f, 0.32f, 0.18f);
         cam.cullingMask = ~(1 << 30);
@@ -47,8 +49,11 @@ public static class MapArt
         sun.shadowStrength = 0.55f;
         sunGo.transform.rotation = Quaternion.Euler(62, 35, 0);
         float shadowDist = QualitySettings.shadowDistance;
-        QualitySettings.shadowDistance = 700f;
+        QualitySettings.shadowDistance = 1300f;
+        var shadowQ = QualitySettings.shadows;
+        QualitySettings.shadows = ShadowQuality.All;
         cam.Render();
+        QualitySettings.shadows = shadowQ;
         QualitySettings.shadowDistance = shadowDist;
         RenderSettings.fog = fog;
         RenderSettings.ambientMode = ambMode;

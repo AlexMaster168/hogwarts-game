@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 // Весь интерфейс на IMGUI: титульник, HUD, маркер цели, полоски врагов, диалоги, пауза, смерть, победа.
@@ -16,8 +16,8 @@ public class HUD : MonoBehaviour
 
     public const string Controls =
         "WASD — движение    Shift — бег    Пробел — прыжок    Ctrl — перекат\n" +
-        "ЛКМ — базовое заклинание    1–4 — заклинания    Tab — сменить набор    Q — Протего\n" +
-        "F — Древняя магия    H/J/K — зелья    E — взаимодействие    I — инвентарь    V — карта    F5/F9 — сохранить/загрузить    B — метла    T — промотать время    O — журнал    Z — сменить задание    Esc — пауза";
+        "ЛКМ — базовое заклинание    1–4 — заклинания    Tab / Shift+Tab — сменить набор    C — наборы заклинаний    Q — Протего\n" +
+        "F — Древняя магия    H/J/K — зелья    X — выпить все (бездонная сумка)    E — взаимодействие    I — инвентарь    V — карта    F5/F9 — сохранить/загрузить    B — метла    T — промотать время    O — журнал    Z — сменить задание    Esc — пауза    F10 — настройки";
 
     Texture2D white, fadeLeft;
     GUIStyle sSmall, sMed, sBig, sHuge, sTiny, sMicro;
@@ -41,6 +41,7 @@ public class HUD : MonoBehaviour
     void Awake()
     {
         I = this;
+        useGUILayout = false;
         white = Texture2D.whiteTexture;
         fadeLeft = new Texture2D(256, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
         for (int i = 0; i < 256; i++)
@@ -66,10 +67,11 @@ public class HUD : MonoBehaviour
                 if (enter || Input.GetKeyDown(KeyCode.Space)) StartGame();
                 break;
             case GameMode.Play:
-                if (Input.GetKeyDown(KeyCode.Escape) && ShopUI.ChangedFrame != Time.frameCount && CastleMap.ChangedFrame != Time.frameCount) GameState.Set(GameMode.Paused);
+                if (Input.GetKeyDown(KeyCode.Escape) && ShopUI.ChangedFrame != Time.frameCount && CastleMap.ChangedFrame != Time.frameCount
+                    && SpellbookUI.ChangedFrame != Time.frameCount && SettingsUI.ChangedFrame != Time.frameCount) GameState.Set(GameMode.Paused);
                 break;
             case GameMode.Paused:
-                if (Input.GetKeyDown(KeyCode.Escape)) GameState.Set(GameMode.Play);
+                if (Input.GetKeyDown(KeyCode.Escape) && SettingsUI.ChangedFrame != Time.frameCount && SpellbookUI.ChangedFrame != Time.frameCount) GameState.Set(GameMode.Play);
                 break;
             case GameMode.Dialogue:
                 if (Dialogue.Choices != null)
@@ -144,7 +146,10 @@ public class HUD : MonoBehaviour
             bool on = Difficulty.Index == i;
             Box(b, on ? new Color(lv.color.r * 0.45f, lv.color.g * 0.45f, lv.color.b * 0.45f, 0.95f) : Panel);
             if (on) Box(new Rect(b.x, b.yMax - 4 * S, b.width, 4 * S), lv.color);
-            Text(b, lv.name + (keys ? $" [{i + 3}]" : ""), sSmall, on ? Color.white : Color.Lerp(lv.color, Color.white, 0.45f), TextAnchor.MiddleCenter);
+            string label = lv.name + (keys ? $" [{i + 3}]" : "");
+            if (sBtnFit == null) sBtnFit = new GUIStyle(sSmall);
+            UIText.FitLine(sBtnFit, new Rect(0, 0, b.width - 10 * S, b.height), label, sSmall.fontSize, Mathf.RoundToInt(11 * S));
+            Text(b, label, sBtnFit, on ? Color.white : Color.Lerp(lv.color, Color.white, 0.45f), TextAnchor.MiddleCenter);
             if (GUI.Button(b, GUIContent.none, GUIStyle.none)) PickDifficulty(i);
         }
         Text(new Rect(x, y + 56 * S, 760 * S, 30 * S), Difficulty.Cur.desc, sTiny, Difficulty.Cur.color);
@@ -176,8 +181,9 @@ public class HUD : MonoBehaviour
     // ---------------- helpers ----------------
     void EnsureStyles()
     {
-        if (styleH == Screen.height && sMed != null) return;
-        styleH = Screen.height;
+        int key = Screen.height * 10 + GameSettings.Font;
+        if (styleH == key && sMed != null) return;
+        styleH = key;
         S = Mathf.Max(0.5f, Screen.height / 1080f);
         sTiny = Mk(17, FontStyle.Normal);
         sMicro = Mk(14, FontStyle.Normal);
@@ -192,7 +198,7 @@ public class HUD : MonoBehaviour
     {
         var s = new GUIStyle(GUI.skin.label)
         {
-            fontSize = Mathf.RoundToInt(size * S),
+            fontSize = Mathf.RoundToInt(size * S * GameSettings.FontScale),
             fontStyle = fs,
             wordWrap = true,
             richText = false,
@@ -212,6 +218,7 @@ public class HUD : MonoBehaviour
     void Text(Rect r, string s, GUIStyle st, Color c, TextAnchor a = TextAnchor.UpperLeft)
     {
         st.alignment = a;
+        r = Grow(r, s, st, a);
         float off = Mathf.Max(1f, 2f * S);
         st.normal.textColor = new Color(0, 0, 0, c.a * 0.85f);
         GUI.Label(new Rect(r.x + off, r.y + off, r.width, r.height), s, st);
@@ -230,6 +237,15 @@ public class HUD : MonoBehaviour
                 if (dx != 0 || dy != 0) GUI.Label(new Rect(r.x + dx * o, r.y + dy * o, r.width, r.height), s, st);
         st.normal.textColor = c;
         GUI.Label(r, s, st);
+    }
+
+    // Крупный шрифт не обрезается: если текст выше прямоугольника, прямоугольник растёт (по центру — в обе стороны).
+    static Rect Grow(Rect r, string t, GUIStyle s, TextAnchor a)
+    {
+        float need = s.wordWrap ? s.CalcHeight(new GUIContent(t), r.width) : s.lineHeight + 4f;
+        if (need <= r.height) return r;
+        bool mid = a == TextAnchor.MiddleLeft || a == TextAnchor.MiddleCenter || a == TextAnchor.MiddleRight;
+        return new Rect(r.x, mid ? r.y - (need - r.height) / 2 : r.y, r.width, need);
     }
 
     void Bar(Rect r, float frac, Color fill, Color back)
@@ -254,15 +270,17 @@ public class HUD : MonoBehaviour
         if (cam == null || gm == null || gm.player == null) return;
         GUI.depth = 0;
 
-        if (GameState.Mode == GameMode.Map || GameState.Mode == GameMode.Service || GameState.Mode == GameMode.Journal) return;
+        if (GameState.Mode == GameMode.Map || GameState.Mode == GameMode.Service || GameState.Mode == GameMode.Journal
+            || GameState.Mode == GameMode.Settings || GameState.Mode == GameMode.Spellbook) return;
         if (GameState.Mode == GameMode.Title) { DrawTitle(); return; }
         if (GameState.Mode == GameMode.Victory) { DrawVictory(); return; }
 
         DrawWorldUI(cam, gm.player);
-        DrawPlayerHUD(gm.player);
+        // Во время разговора нижний HUD скрыт: окно диалога занимает низ экрана.
+        if (GameState.Mode != GameMode.Dialogue) DrawPlayerHUD(gm.player);
         DrawClock();
         DrawQuest(cam);
-        DrawToasts();
+        if (GameState.Mode != GameMode.Paused) DrawToasts();
         DrawHurt(gm.player);
 
         switch (GameState.Mode)
@@ -285,15 +303,29 @@ public class HUD : MonoBehaviour
         float W = Screen.width, H = Screen.height;
         GUI.DrawTexture(new Rect(0, 0, W * 0.7f, H), fadeLeft);
         float top = H * 0.1f;
-        Text(new Rect(90 * S, top, W, 120 * S), "HOGWARTS LEGACY", sHuge, Gold);
-        Text(new Rect(96 * S, top + 110 * S, W, 60 * S), "мини-версия: 50 глав, 31 заклинание, директор и Пятый Хранитель", sBig, new Color(0.85f, 0.85f, 0.95f));
+        // Заголовок и подзаголовок — до превью героя справа, шрифт уменьшается под ширину.
+        var titleR = new Rect(90 * S, top, W - 560 * S - 90 * S - 30 * S, 120 * S);
+        if (sTitleFit == null) sTitleFit = new GUIStyle(sHuge);
+        UIText.FitLine(sTitleFit, titleR, "HOGWARTS LEGACY", sHuge.fontSize, Mathf.RoundToInt(40 * S));
+        Text(titleR, "HOGWARTS LEGACY", sTitleFit, Gold, TextAnchor.MiddleLeft);
+        // Подзаголовок в одну строку до превью героя справа.
+        var subR = new Rect(96 * S, top + 110 * S, W - 560 * S - 96 * S - 30 * S, 60 * S);
+        if (sLine == null) sLine = new GUIStyle(sBig);
+        sLine.fontStyle = FontStyle.Bold;
+        UIText.FitLine(sLine, subR, "мини-версия: 50 глав, 35 заклинаний, директор и Пятый Хранитель", sBig.fontSize, Mathf.RoundToInt(18 * S));
+        Text(subR, "мини-версия: 50 глав, 35 заклинаний, директор и Пятый Хранитель", sLine, new Color(0.85f, 0.85f, 0.95f), TextAnchor.MiddleLeft);
         float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 3f);
-        Text(new Rect(96 * S, top + 620 * S, W, 50 * S), "ENTER — новая игра · F9 — загрузить прогресс", sMed, new Color(1, 1, 1, pulse));
-        Text(new Rect(96 * S, top + 555 * S, 300 * S, 40 * S), "Сложность:", sSmall, new Color(0.85f, 0.85f, 0.95f));
+        float enterY = top + 545 * S + 60 * S + sTiny.lineHeight + 14 * S;
+        Text(new Rect(96 * S, enterY, W * 0.62f, sMed.lineHeight + 6 * S), "ENTER — новая игра · F9 — загрузить прогресс", sMed, new Color(1, 1, 1, pulse));
+        if (sLine == null) sLine = new GUIStyle(sBig);
+        UIText.FitLine(sLine, new Rect(0, 0, 145 * S, 40 * S), "Сложность:", sSmall.fontSize, Mathf.RoundToInt(12 * S));
+        Text(new Rect(96 * S, top + 551 * S, 150 * S, 40 * S), "Сложность:", sLine, new Color(0.85f, 0.85f, 0.95f), TextAnchor.MiddleLeft);
         DifficultyRow(250 * S, top + 545 * S, true);
         // Выбор героя: мальчик или девочка.
         bool fem = GameManager.I.player.female;
-        Text(new Rect(96 * S, top + 190 * S, 300 * S, 40 * S), "Твой герой:", sSmall, new Color(0.85f, 0.85f, 0.95f));
+        if (sLine == null) sLine = new GUIStyle(sBig);
+        UIText.FitLine(sLine, new Rect(0, 0, 145 * S, 40 * S), "Твой герой:", sSmall.fontSize, Mathf.RoundToInt(12 * S));
+        Text(new Rect(96 * S, top + 190 * S, 150 * S, 40 * S), "Твой герой:", sLine, new Color(0.85f, 0.85f, 0.95f), TextAnchor.MiddleLeft);
         string[] opts = { "Мальчик [1]", "Девочка [2]" };
         for (int i = 0; i < 2; i++)
         {
@@ -301,7 +333,9 @@ public class HUD : MonoBehaviour
             bool on = fem == (i == 1);
             Box(b, on ? new Color(0.55f, 0.42f, 0.15f, 0.9f) : Panel);
             if (on) Box(new Rect(b.x, b.yMax - 4 * S, b.width, 4 * S), Gold);
-            Text(b, opts[i], sMed, on ? Color.white : new Color(0.75f, 0.75f, 0.8f), TextAnchor.MiddleCenter);
+            if (sBtnFit == null) sBtnFit = new GUIStyle(sSmall);
+            UIText.FitLine(sBtnFit, new Rect(0, 0, b.width - 12 * S, b.height), opts[i], sMed.fontSize, Mathf.RoundToInt(12 * S));
+            Text(b, opts[i], sBtnFit, on ? Color.white : new Color(0.75f, 0.75f, 0.8f), TextAnchor.MiddleCenter);
             if (GUI.Button(b, GUIContent.none, GUIStyle.none)) PickGender(i == 1);
         }
         int skinRows = (PlayerController.SkinNames.Length + 3) / 4;
@@ -314,13 +348,19 @@ public class HUD : MonoBehaviour
             Box(b, on ? Gold : new Color(0.22f, 0.27f, 0.35f, 1));
             Box(new Rect(b.x + 2 * S, b.y + 2 * S, b.width - 4 * S, b.height - 4 * S),
                 on ? new Color(0.35f, 0.23f, 0.065f, 1) : new Color(0.09f, 0.12f, 0.18f, 1));
-            Text(b, PlayerController.SkinNames[i], sSmall, Color.white, TextAnchor.MiddleCenter);
+            if (sLine2 == null) sLine2 = new GUIStyle(sSmall);
+            UIText.FitLine(sLine2, new Rect(0, 0, b.width - 10 * S, b.height), PlayerController.SkinNames[i], sSmall.fontSize, Mathf.RoundToInt(11 * S));
+            Text(b, PlayerController.SkinNames[i], sLine2, Color.white, TextAnchor.MiddleCenter);
             if (GUI.Button(b, GUIContent.none, GUIStyle.none)) PickSkin(i);
         }
+        float setY = enterY + sMed.lineHeight + 14 * S;
+        if (MenuButton(new Rect(96 * S, setY, 330 * S, 50 * S), "Настройки (F10)", false)) SettingsUI.Open();
         DrawHeroPreview(new Rect(W - 520 * S, H * 0.12f, 420 * S, 620 * S));
-        var r = new Rect(90 * S, H - 215 * S, 1000 * S, 160 * S);
+        // Таблица клавиш внизу; если крупный шрифт съел место — она начинается сразу под кнопкой настроек.
+        float ctop = Mathf.Max(H - 215 * S, setY + 60 * S);
+        var r = new Rect(90 * S, ctop, 1000 * S, Mathf.Max(110 * S, H - 20 * S - ctop));
         Box(r, Panel);
-        Text(new Rect(r.x + 20 * S, r.y + 15 * S, r.width - 40 * S, r.height), Controls, sSmall, new Color(0.9f, 0.9f, 0.9f));
+        ControlsGrid(new Rect(r.x + 16 * S, r.y + 10 * S, r.width - 32 * S, r.height - 20 * S), 4);
     }
 
     void DrawWorldUI(Camera cam, PlayerController pc)
@@ -431,35 +471,42 @@ public class HUD : MonoBehaviour
         // Панель заклинаний — считаем заранее, чтобы левый блок не залезал на неё.
         var caster = pc.caster;
         int n = 7;
-        float sw = 92 * S, gap = 8 * S, total = n * sw + (n - 1) * gap;
+        float sw = 104 * S, gap = 8 * S, total = n * sw + (n - 1) * gap;
         float sx = (W - total) / 2f, sy = H - sw - 30 * S;
 
-        // Левый нижний блок, снизу вверх: древняя магия → здоровье → зелья → галлеоны → факультет → баффы.
-        float x = 30 * S;
-        float colW = Mathf.Min(460 * S, sx - x - 16 * S);
-        float y = H - 16 * S;
+        // Левый нижний блок, снизу вверх: древняя магия → здоровье → опыт → зелья → галлеоны → факультет → баффы.
+        // Высота каждой строки берётся из шрифта, поэтому при любом размере шрифта строки не налезают друг на друга.
+        float x = 26 * S;
+        float colW = Mathf.Min(470 * S, sx - x - 16 * S);
+        float lhT = sTiny.lineHeight + 3 * S, lhS = sSmall.lineHeight + 3 * S;
+        float bottom = H - 12 * S, y = bottom;
         var inv = pc.inventory;
+        var lines = new System.Collections.Generic.List<System.Action>();
         if (pc.ancientUnlocked)
         {
             bool full = pc.ancient >= 100f;
             var c = full ? Color.Lerp(new Color(0.3f, 0.7f, 1f), Color.white, 0.5f + 0.5f * Mathf.Sin(Time.time * 6f)) : new Color(0.3f, 0.7f, 1f);
-            y -= 24 * S;
-            Text(new Rect(x, y, colW, 24 * S), full ? "Древняя магия готова — [F]" : "Древняя магия", sTiny, c);
-            y -= 14 * S;
-            Bar(new Rect(x, y, colW, 11 * S), pc.ancient / 100f, c, new Color(0, 0, 0, 0.6f));
-            y -= 8 * S;
+            y -= lhT; float ty = y;
+            lines.Add(() => Text(new Rect(x, ty, colW, lhT), full ? "Древняя магия готова — [F]" : "Древняя магия", sTiny, c));
+            y -= 12 * S; float by = y;
+            lines.Add(() => Bar(new Rect(x, by, colW, 9 * S), pc.ancient / 100f, c, new Color(0, 0, 0, 0.6f)));
+            y -= 6 * S;
         }
-        y -= 24 * S;
-        Bar(new Rect(x, y, colW, 24 * S), pc.health.Frac, new Color(0.75f, 0.12f, 0.12f), new Color(0, 0, 0, 0.6f));
-        Text(new Rect(x, y, colW, 24 * S), $"{Mathf.CeilToInt(pc.health.current)} / {pc.health.max}", sTiny, Color.white, TextAnchor.MiddleCenter);
+        float hpH = Mathf.Max(24 * S, lhT);
+        y -= hpH; float hy = y;
+        lines.Add(() =>
+        {
+            Bar(new Rect(x, hy, colW, hpH), pc.health.Frac, new Color(0.75f, 0.12f, 0.12f), new Color(0, 0, 0, 0.6f));
+            Text(new Rect(x, hy, colW, hpH), $"{Mathf.CeilToInt(pc.health.current)} / {pc.health.max}", sTiny, Color.white, TextAnchor.MiddleCenter);
+        });
         var prog = Progression.I;
         if (prog != null)
         {
             var xc = new Color(0.55f, 0.8f, 1f);
-            y -= 11 * S;
-            Bar(new Rect(x, y, colW, 7 * S), prog.Frac, xc, new Color(0, 0, 0, 0.6f));
-            y -= 24 * S;
-            Text(new Rect(x, y, colW, 24 * S), prog.level >= Progression.MaxLevel ? $"Уровень {prog.level} (максимум)" : $"Уровень {prog.level}   опыт {prog.xp}/{prog.XpToNext}", sTiny, xc);
+            y -= 10 * S; float xy = y;
+            lines.Add(() => Bar(new Rect(x, xy, colW, 6 * S), prog.Frac, xc, new Color(0, 0, 0, 0.6f)));
+            y -= lhT + 2 * S; float ly = y;
+            lines.Add(() => Text(new Rect(x, ly, colW, lhT), prog.level >= Progression.MaxLevel ? $"Уровень {prog.level} (максимум)" : $"Уровень {prog.level}   ·   опыт {prog.xp}/{prog.XpToNext}", sTiny, xc));
         }
 
         var sb = new System.Text.StringBuilder();
@@ -470,18 +517,19 @@ public class HUD : MonoBehaviour
             if (sb.Length > 0) sb.Append("   ");
             sb.Append(ItemDB.Get(pid).name.Replace("Зелье ", "").Replace("зелье", "").Trim()).Append(' ').Append(inv.InfinitePotions ? "∞" : cnt.ToString()).Append(" [").Append(key).Append(']');
         }
+        if (inv.InfinitePotions) sb.Append("   ·   все сразу [X]");
         string potionText = sb.ToString();
         float potH = sTiny.CalcHeight(new GUIContent(potionText), colW);
-        y -= potH + 4 * S;
-        Text(new Rect(x, y, colW, potH), potionText, sTiny, new Color(0.6f, 1f, 0.6f));
+        y -= potH + 4 * S; float py = y;
+        lines.Add(() => Text(new Rect(x, py, colW, potH), potionText, sTiny, new Color(0.6f, 1f, 0.6f)));
 
         string gold = $"Галлеоны: {inv.galleons}" + (pc.hasBroom ? "   Метла [B]" : "") + "   Инвентарь [I]";
         float goldH = sSmall.CalcHeight(new GUIContent(gold), colW);
-        y -= goldH + 2 * S;
-        Text(new Rect(x, y, colW, goldH), gold, sSmall, new Color(1f, 0.85f, 0.35f));
-        y -= 30 * S;
-        Text(new Rect(x, y, colW, 30 * S), q != null && q.house >= 0 ? Houses.Names[q.house] : "Без факультета", sSmall,
-            q != null && q.house >= 0 ? Color.Lerp(Houses.Main[q.house], Color.white, 0.35f) : new Color(0.8f, 0.8f, 0.8f));
+        y -= goldH + 2 * S; float gy = y;
+        lines.Add(() => Text(new Rect(x, gy, colW, goldH), gold, sSmall, new Color(1f, 0.85f, 0.35f)));
+        y -= lhS; float fy = y;
+        lines.Add(() => Text(new Rect(x, fy, colW, lhS), q != null && q.house >= 0 ? Houses.Names[q.house] : "Без факультета", sSmall,
+            q != null && q.house >= 0 ? Color.Lerp(Houses.Main[q.house], Color.white, 0.35f) : new Color(0.8f, 0.8f, 0.8f)));
 
         string buffs = (inv.maximaT > 0 ? $"Максима {inv.maximaT:0}с  " : "") + (inv.edurusT > 0 ? $"Эдурус {inv.edurusT:0}с  " : "")
             + (inv.focusT > 0 ? $"Фокус {inv.focusT:0}с  " : "") + (inv.invisT > 0 ? $"Невидимость {inv.invisT:0}с  " : "")
@@ -489,23 +537,25 @@ public class HUD : MonoBehaviour
         if (buffs.Length > 0)
         {
             float bh = sTiny.CalcHeight(new GUIContent(buffs), colW);
-            y -= bh + 2 * S;
-            Text(new Rect(x, y, colW, bh), buffs, sTiny, new Color(1f, 0.7f, 0.5f));
+            y -= bh + 2 * S; float bby = y;
+            lines.Add(() => Text(new Rect(x, bby, colW, bh), buffs, sTiny, new Color(1f, 0.7f, 0.5f)));
         }
+        // Полупрозрачная подложка под всем блоком: текст читается на светлой земле и в снегу.
+        Box(new Rect(x - 10 * S, y - 6 * S, colW + 20 * S, bottom - y + 12 * S), new Color(0.02f, 0.02f, 0.05f, 0.45f));
+        foreach (var l in lines) l();
         DrawSlot(new Rect(sx, sy, sw, sw), "ЛКМ", "Базовое", SpellCaster.BasicColor, true, caster.basicCd, 0.38f);
         for (int i = 0; i < 4; i++)
         {
             var s = caster.PageSlot(i);
             var r = new Rect(sx + (i + 1) * (sw + gap), sy, sw, sw);
-            if (s != null) DrawSlot(r, (i + 1).ToString(), s.pending ? "В полёте…" : s.hud, s.color, true, s.cd, s.cooldown);
-            else DrawSlot(r, (i + 1).ToString(), "", Color.gray, false, 0, 1);
+            if (s != null) DrawSlot(r, (i + 1).ToString(), s.pending ? "В полёте…" : s.name, s.color, true, s.cd, s.cooldown);
+            else DrawSlot(r, (i + 1).ToString(), "пусто", Color.gray, false, 0, 1);
         }
-        if (caster.Pages > 1)
-            Text(new Rect(sx + sw + gap, sy - 30 * S, 4 * sw + 3 * gap, 28 * S), $"Набор {caster.page + 1}/{caster.Pages}  [Tab]", sTiny, Gold, TextAnchor.MiddleCenter);
+        DrawSetBar(new Rect(sx + sw + gap, sy - 40 * S * Mathf.Lerp(1f, GameSettings.FontScale, 0.7f), 4 * sw + 3 * gap, 34 * S * Mathf.Lerp(1f, GameSettings.FontScale, 0.7f)), caster);
         var prot = new Rect(sx + 5 * (sw + gap), sy, sw, sw);
-        DrawSlot(prot, "Q", "Протего", new Color(0.45f, 0.75f, 1f), caster.protegoLearned, 0, 1);
+        DrawSlot(prot, "Q", caster.protegoLearned ? "Протего" : "закрыто", new Color(0.45f, 0.75f, 1f), caster.protegoLearned, 0, 1);
         if (caster.ShieldActive) Box(new Rect(prot.x, prot.y + prot.height - 5 * S, prot.width, 5 * S), new Color(0.5f, 0.85f, 1f));
-        DrawSlot(new Rect(sx + 6 * (sw + gap), sy, sw, sw), "F", "Древняя", new Color(0.4f, 0.85f, 1f), pc.ancientUnlocked,
+        DrawSlot(new Rect(sx + 6 * (sw + gap), sy, sw, sw), "F", pc.ancientUnlocked ? "Древняя" : "закрыто", new Color(0.4f, 0.85f, 1f), pc.ancientUnlocked,
             pc.ancientUnlocked ? (100f - pc.ancient) / 100f : 0, 1f, pc.ancientUnlocked && pc.ancient < 100f);
 
         // Подсказка "поговорить".
@@ -540,16 +590,47 @@ public class HUD : MonoBehaviour
         if (DayNight.I == null) return;
         var dn = DayNight.I;
         var c = dn.IsNight ? new Color(0.7f, 0.8f, 1f) : new Color(1f, 0.92f, 0.7f);
-        Text(new Rect(16, 262, 420, 26), dn.ClockText() + "   [T] ждать", sTiny, c);
+        // Под мини-картой: она масштабируется вместе с размером шрифта.
+        float k = Mathf.Max(0.6f, Screen.height / 1080f) * GameSettings.FontScale;
+        Text(new Rect(16 * k, 258 * k, 460 * k, 30 * k), dn.ClockText() + "   [T] ждать", sTiny, c);
+    }
+
+    // Набор над ячейками 1–4: номер, подсказка и точки всех 12 наборов (золотая — текущий, белые — заполненные).
+    void DrawSetBar(Rect r, SpellCaster caster)
+    {
+        Box(r, new Color(0.03f, 0.03f, 0.06f, 0.7f));
+        Text(new Rect(r.x + 10 * S, r.y, r.width * 0.55f, r.height), $"Набор {caster.page + 1}  ·  Tab", sTiny, Gold, TextAnchor.MiddleLeft);
+        float d = 9 * S, g = 5 * S, x = r.xMax - 10 * S - SpellCaster.SetCount * (d + g);
+        for (int i = 0; i < SpellCaster.SetCount; i++)
+        {
+            bool used = caster.SetUsed(i), cur = caster.page == i;
+            var c = cur ? Gold : used ? new Color(0.85f, 0.88f, 0.95f) : new Color(1, 1, 1, 0.18f);
+            float k = cur ? 1.4f : 1f;
+            Box(new Rect(x + i * (d + g) - (k - 1) * d / 2, r.center.y - d * k / 2, d * k, d * k), c);
+        }
+    }
+
+    GUIStyle sFit, sLine, sLine2, sBtnFit, sTitleFit;
+
+    // Имя заклинания целиком: шрифт уменьшается, пока текст не влезет в ячейку.
+    void FitText(Rect r, string t, Color c, GUIStyle baseStyle)
+    {
+        if (sFit == null) sFit = new GUIStyle(baseStyle);
+        sFit.fontStyle = FontStyle.Bold;
+        UIText.Fit(sFit, r, t, baseStyle.fontSize, Mathf.RoundToInt(11 * S));
+        Text(r, t, sFit, c, TextAnchor.MiddleCenter);
     }
 
     void DrawSlot(Rect r, string key, string name, Color color, bool learned, float cd, float maxCd, bool chargeMode = false)
     {
-        Box(r, new Color(0.04f, 0.04f, 0.08f, 0.78f));
-        var c = learned ? color : new Color(0.35f, 0.35f, 0.35f);
-        Box(new Rect(r.x, r.y, r.width, 5 * S), c);
-        Text(new Rect(r.x + 6 * S, r.y + 6 * S, r.width, 26 * S), key, sTiny, learned ? Color.white : new Color(0.5f, 0.5f, 0.5f));
-        Text(new Rect(r.x - 12 * S, r.y + r.height * 0.45f, r.width + 24 * S, 30 * S), learned ? name : "—", name.Length > 9 ? sMicro : sTiny, c, TextAnchor.MiddleCenter);
+        // Рамка цвета заклинания, лёгкий оттенок фона и белое имя: читается на любом фоне и с любым цветом чар.
+        var c = learned ? color : new Color(0.35f, 0.35f, 0.38f);
+        Box(r, learned ? new Color(c.r * 0.8f, c.g * 0.8f, c.b * 0.8f, 0.95f) : new Color(0.25f, 0.25f, 0.28f, 0.8f));
+        var inner = new Rect(r.x + 2 * S, r.y + 2 * S, r.width - 4 * S, r.height - 4 * S);
+        Box(inner, learned ? Color.Lerp(new Color(0.03f, 0.03f, 0.06f, 0.92f), new Color(c.r, c.g, c.b, 0.92f), 0.16f) : new Color(0.04f, 0.04f, 0.07f, 0.8f));
+        Box(new Rect(inner.x, inner.y, inner.width, 6 * S), c);
+        Text(new Rect(r.x + 8 * S, r.y + 8 * S, r.width, 28 * S), key, sSmall, learned ? Color.white : new Color(0.55f, 0.55f, 0.6f));
+        FitText(new Rect(inner.x + 4 * S, r.y + r.height * 0.42f, inner.width - 8 * S, r.height * 0.4f), name, learned ? Color.white : new Color(0.5f, 0.5f, 0.55f), sTiny);
         if (learned && cd > 0f)
         {
             float k = Mathf.Clamp01(cd / maxCd);
@@ -567,13 +648,14 @@ public class HUD : MonoBehaviour
         float w = 470 * S;
         var r = new Rect(W - w - 30 * S, 30 * S, w, 150 * S);
         float objH = sSmall.CalcHeight(new GUIContent(q.objective), w - 30 * S);
-        r.height = 60 * S + objH + (string.IsNullOrEmpty(q.progress) ? 0 : 30 * S);
+        float F = GameSettings.FontScale, titleH = sMed.CalcHeight(new GUIContent(q.title), w - 30 * S);
+        r.height = 24 * S + titleH + objH + (string.IsNullOrEmpty(q.progress) ? 0 : 30 * S * F);
         Box(r, Panel);
         Box(new Rect(r.x, r.y, 4 * S, r.height), Gold);
-        Text(new Rect(r.x + 16 * S, r.y + 10 * S, w - 30 * S, 34 * S), q.title, sMed, Gold);
-        Text(new Rect(r.x + 16 * S, r.y + 46 * S, w - 30 * S, objH), q.objective, sSmall, Color.white);
+        Text(new Rect(r.x + 16 * S, r.y + 8 * S, w - 30 * S, titleH), q.title, sMed, Gold);
+        Text(new Rect(r.x + 16 * S, r.y + 12 * S + titleH, w - 30 * S, objH), q.objective, sSmall, Color.white);
         if (!string.IsNullOrEmpty(q.progress))
-            Text(new Rect(r.x + 16 * S, r.y + 50 * S + objH, w - 30 * S, 28 * S), q.progress, sSmall, new Color(0.7f, 0.9f, 1f));
+            Text(new Rect(r.x + 16 * S, r.y + 14 * S + titleH + objH, w - 30 * S, 28 * S * F), q.progress, sSmall, new Color(0.7f, 0.9f, 1f));
 
         // Поручения не мешают сюжету: показываем только отслеживаемое и счётчик остальных; [Z] переключает фокус.
         var sq = SideQuests.I;
@@ -586,15 +668,16 @@ public class HUD : MonoBehaviour
             var s = sq.tracked;
             if (s != null)
             {
-                var sr = new Rect(r.x, y, w, 50 * S);
+                float l1 = sTiny.CalcHeight(new GUIContent("Поручение: " + s.title), w - 20 * S), l2 = sTiny.CalcHeight(new GUIContent(s.desc + "  " + s.Progress), w - 20 * S);
+                var sr = new Rect(r.x, y, w, l1 + l2 + 8 * S);
                 Box(sr, new Color(0.04f, 0.06f, 0.1f, 0.75f));
                 Box(new Rect(sr.x, sr.y, 4 * S, sr.height), new Color(0.5f, 0.8f, 1f));
-                Text(new Rect(sr.x + 14 * S, sr.y + 3 * S, w - 20 * S, 24 * S), "Поручение: " + s.title, sTiny, s.state == SQState.Ready ? new Color(0.5f, 1f, 0.6f) : new Color(0.75f, 0.88f, 1f));
-                Text(new Rect(sr.x + 14 * S, sr.y + 25 * S, w - 20 * S, 24 * S), s.desc + "  " + s.Progress, sTiny, new Color(0.8f, 0.8f, 0.85f));
-                y += 56 * S;
+                Text(new Rect(sr.x + 14 * S, sr.y + 3 * S, w - 20 * S, l1), "Поручение: " + s.title, sTiny, s.state == SQState.Ready ? new Color(0.5f, 1f, 0.6f) : new Color(0.75f, 0.88f, 1f));
+                Text(new Rect(sr.x + 14 * S, sr.y + 3 * S + l1, w - 20 * S, l2), s.desc + "  " + s.Progress, sTiny, new Color(0.8f, 0.8f, 0.85f));
+                y += sr.height + 6 * S;
             }
             if (open.Count > 0)
-                Text(new Rect(r.x + 4 * S, y, w, 26 * S), (mainFocus ? $"Поручений: {open.Count}" : "Сюжет — в фоне") + "  ·  [Z] сменить задание  ·  [O] журнал", sTiny, new Color(0.7f, 0.75f, 0.85f));
+                Text(new Rect(r.x + 4 * S, y, w, 30 * S * F), (mainFocus ? $"Поручений: {open.Count}" : "Сюжет — в фоне") + "  ·  [Z] сменить задание  ·  [O] журнал", sTiny, new Color(0.7f, 0.75f, 0.85f));
             var rt = sq.RaceTimer() ?? sq.LessonTimer();
             if (rt != null) Text(new Rect(0, 150 * S, W, 40 * S), rt, sBig, new Color(1f, 0.85f, 0.4f), TextAnchor.MiddleCenter);
             if (!mainFocus)
@@ -679,41 +762,86 @@ public class HUD : MonoBehaviour
         float W = Screen.width, H = Screen.height;
         var line = Dialogue.Current;
         var choices = Dialogue.Choices;
-        float h = choices != null ? 210 * S + choices.Length * 50 * S : 220 * S;
-        var r = new Rect(W * 0.14f, H - h - 40 * S, W * 0.72f, h);
-        Box(r, new Color(0.03f, 0.03f, 0.07f, 0.88f));
+        // Высота окна — по тексту реплики и числу вариантов, чтобы варианты не ложились на текст.
+        float w = W * 0.72f, tw = w - 60 * S;
+        float whoH = sMed.lineHeight + 6 * S, textH = sSmall.CalcHeight(new GUIContent(line.text), tw);
+        float choiceH = Mathf.Max(44 * S, sMed.lineHeight + 10 * S);
+        float h = 18 * S + whoH + 6 * S + textH + (choices != null ? 14 * S + choices.Length * (choiceH + 6 * S) + 10 * S : 16 * S + sTiny.lineHeight + 14 * S);
+        h = Mathf.Min(h, H - 60 * S);
+        var r = new Rect(W * 0.14f, H - h - 40 * S, w, h);
+        Box(r, new Color(0.03f, 0.03f, 0.07f, 0.96f));
         Box(new Rect(r.x, r.y, r.width, 4 * S), Gold);
-        Text(new Rect(r.x + 30 * S, r.y + 18 * S, r.width - 60 * S, 40 * S), line.who, sMed, Gold);
-        Text(new Rect(r.x + 30 * S, r.y + 62 * S, r.width - 60 * S, 130 * S), line.text, sSmall, Color.white);
+        Text(new Rect(r.x + 30 * S, r.y + 18 * S, tw, whoH), line.who, sMed, Gold);
+        float ty = r.y + 18 * S + whoH + 6 * S;
+        Text(new Rect(r.x + 30 * S, ty, tw, textH), line.text, sSmall, Color.white);
         if (choices == null)
         {
-            Text(new Rect(r.x, r.y + r.height - 40 * S, r.width - 30 * S, 30 * S), "[Пробел] далее", sTiny, new Color(0.7f, 0.7f, 0.8f), TextAnchor.MiddleRight);
+            Text(new Rect(r.x, r.yMax - sTiny.lineHeight - 12 * S, r.width - 30 * S, sTiny.lineHeight + 4 * S), "[Пробел] далее", sTiny, new Color(0.7f, 0.7f, 0.8f), TextAnchor.MiddleRight);
             return;
         }
+        float cy = ty + textH + 14 * S;
         for (int i = 0; i < choices.Length; i++)
         {
-            var cr = new Rect(r.x + 30 * S, r.y + 150 * S + i * 50 * S, 520 * S, 44 * S);
+            var cr = new Rect(r.x + 30 * S, cy + i * (choiceH + 6 * S), Mathf.Min(tw, 900 * S), choiceH);
             bool hover = cr.Contains(Event.current.mousePosition);
             Box(cr, hover ? new Color(1f, 1f, 1f, 0.15f) : new Color(1f, 1f, 1f, 0.05f));
             var col = i < Houses.Main.Length ? Color.Lerp(Houses.Main[i], Color.white, 0.45f) : Color.white;
-            Text(new Rect(cr.x + 14 * S, cr.y, cr.width, cr.height), $"[{i + 1}]  {choices[i]}", sMed, col, TextAnchor.MiddleLeft);
+            string label = $"[{i + 1}]  {choices[i]}";
+            if (sLine2 == null) sLine2 = new GUIStyle(sSmall);
+            UIText.FitLine(sLine2, new Rect(0, 0, cr.width - 28 * S, cr.height), label, sMed.fontSize, Mathf.RoundToInt(12 * S));
+            Text(new Rect(cr.x + 14 * S, cr.y, cr.width - 20 * S, cr.height), label, sLine2, col, TextAnchor.MiddleLeft);
             if (Event.current.type == EventType.MouseDown && hover) { Dialogue.Pick(i); Event.current.Use(); return; }
+        }
+    }
+
+    // Клавиши для паузы и титульного экрана: таблица «клавиша — действие» вместо сплошного текста.
+    public static readonly (string key, string what)[] Keys =
+    {
+        ("WASD", "движение"), ("Shift", "бег"), ("Пробел", "прыжок"), ("Ctrl", "перекат"),
+        ("ЛКМ", "базовое заклинание"), ("1–4", "заклинания набора"), ("Tab / Shift+Tab", "сменить набор"), ("C", "книга наборов"),
+        ("Q", "Протего"), ("F", "Древняя магия"), ("H G J K L N M U", "зелья"), ("X", "все зелья (бездонная сумка)"),
+        ("E", "взаимодействие"), ("B", "метла / сойти"), ("I", "инвентарь"), ("V", "карта"),
+        ("O", "журнал"), ("Z", "сменить задание"), ("T", "промотать время"), ("F5 / F9", "сохранить / загрузить"),
+        ("F10", "настройки"), ("Esc", "пауза"),
+    };
+
+    void ControlsGrid(Rect r, int cols)
+    {
+        int rows = (Keys.Length + cols - 1) / cols;
+        float rowH = r.height / rows, colW = r.width / cols, keyW = colW * 0.42f;
+        for (int i = 0; i < Keys.Length; i++)
+        {
+            int col = i / rows, row = i % rows;
+            var cell = new Rect(r.x + col * colW, r.y + row * rowH, colW, rowH);
+            var kr = new Rect(cell.x, cell.y + 2 * S, keyW - 8 * S, rowH - 4 * S);
+            Box(kr, new Color(1f, 1f, 1f, 0.08f));
+            if (sFit == null) sFit = new GUIStyle(sTiny);
+            sFit.fontStyle = FontStyle.Bold;
+            UIText.Fit(sFit, new Rect(kr.x + 4 * S, kr.y, kr.width - 8 * S, kr.height), Keys[i].key, sTiny.fontSize, Mathf.RoundToInt(11 * S));
+            Text(kr, Keys[i].key, sFit, Gold, TextAnchor.MiddleCenter);
+            sFit.wordWrap = false;
+            UIText.Fit(sFit, new Rect(0, 0, colW - keyW - 6 * S, rowH), Keys[i].what, sTiny.fontSize, Mathf.RoundToInt(11 * S));
+            sFit.fontStyle = FontStyle.Normal;
+            Text(new Rect(cell.x + keyW, cell.y, colW - keyW - 6 * S, rowH), Keys[i].what, sFit, new Color(0.9f, 0.9f, 0.95f), TextAnchor.MiddleLeft);
         }
     }
 
     void DrawPause()
     {
         float W = Screen.width, H = Screen.height;
-        Box(new Rect(0, 0, W, H), new Color(0, 0, 0, 0.6f));
-        Text(new Rect(0, H * 0.18f, W, 100 * S), "ПАУЗА", sHuge, Gold, TextAnchor.MiddleCenter);
-        Text(new Rect(W * 0.2f, H * 0.36f, W * 0.6f, 160 * S), Controls, sSmall, Color.white, TextAnchor.UpperCenter);
-        var bw = 360 * S;
-        Text(new Rect(0, H * 0.47f, W, 36 * S), "Сложность (можно менять в любой момент):", sSmall, new Color(0.85f, 0.85f, 0.95f), TextAnchor.MiddleCenter);
-        DifficultyRow((W - 4 * 190 * S) / 2f + 7 * S, H * 0.47f + 38 * S, false);
-        if (GUI.Button(new Rect((W - bw) / 2, H * 0.62f, bw, 56 * S), "Продолжить (Esc)")) GameState.Set(GameMode.Play);
-        if (GUI.Button(new Rect((W - bw) / 2, H * 0.62f + 70 * S, bw, 56 * S), "Накрутить +1 000 000 галлеонов"))
+        Box(new Rect(0, 0, W, H), new Color(0, 0, 0, 0.65f));
+        var panel = new Rect(W / 2 - 760 * S, Mathf.Max(10 * S, H / 2 - 420 * S), 1520 * S, Mathf.Min(840 * S, H - 20 * S));
+        Box(panel, new Color(0.05f, 0.045f, 0.075f, 0.96f));
+        Box(new Rect(panel.x, panel.y, panel.width, 5 * S), Gold);
+        Text(new Rect(panel.x + 40 * S, panel.y + 14 * S, 600 * S, 70 * S), "ПАУЗА", sBig, Gold, TextAnchor.MiddleLeft);
+        var bw = 470 * S;
+        float bx = panel.x + 40 * S, by = panel.y + 100 * S, step = 66 * S;
+        if (MenuButton(new Rect(bx, by, bw, 56 * S), "Продолжить (Esc)", true)) GameState.Set(GameMode.Play);
+        if (MenuButton(new Rect(bx, by + step, bw, 56 * S), "Настройки (F10)", false)) SettingsUI.Open();
+        if (MenuButton(new Rect(bx, by + step * 2, bw, 56 * S), "Наборы заклинаний (C)", false)) SpellbookUI.Open();
+        if (MenuButton(new Rect(bx, by + step * 3, bw, 56 * S), "+1 000 000 галлеонов", false))
             GameManager.I.player.inventory.Cheat();
-        if (GUI.Button(new Rect((W - bw) / 2, H * 0.62f + 140 * S, bw, 56 * S), "Выйти из игры"))
+        if (MenuButton(new Rect(bx, by + step * 4, bw, 56 * S), "Выйти из игры", false))
         {
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
@@ -721,6 +849,24 @@ public class HUD : MonoBehaviour
             Application.Quit();
 #endif
         }
+        float cx = bx + bw + 50 * S, cw = panel.xMax - 40 * S - cx;
+        Text(new Rect(cx, panel.y + 100 * S - 46 * S, cw, 40 * S), "Управление", sMed, Gold);
+        ControlsGrid(new Rect(cx, by, cw, step * 5 - 10 * S), 2);
+        float dy = by + step * 5 + 30 * S;
+        Text(new Rect(bx, dy, 900 * S, 36 * S), "Сложность (можно менять в любой момент):", sSmall, new Color(0.85f, 0.85f, 0.95f));
+        DifficultyRow(bx, dy + 42 * S, false);
+    }
+
+    // Крупная кнопка меню в стиле игры (стандартная кнопка Unity с мелким шрифтом плохо читалась).
+    bool MenuButton(Rect r, string text, bool primary)
+    {
+        bool hover = r.Contains(Event.current.mousePosition);
+        Box(r, primary ? new Color(0.55f, 0.42f, 0.15f, hover ? 1f : 0.9f) : new Color(0.12f, 0.14f, 0.2f, hover ? 1f : 0.92f));
+        Box(new Rect(r.x, r.yMax - 3 * S, r.width, 3 * S), primary ? Gold : new Color(0.5f, 0.55f, 0.7f));
+        if (sBtnFit == null) sBtnFit = new GUIStyle(sSmall);
+        UIText.FitLine(sBtnFit, new Rect(0, 0, r.width - 16 * S, r.height), text, sSmall.fontSize, Mathf.RoundToInt(11 * S));
+        Text(r, text, sBtnFit, Color.white, TextAnchor.MiddleCenter);
+        return GUI.Button(r, GUIContent.none, GUIStyle.none);
     }
 
     void DrawDead()

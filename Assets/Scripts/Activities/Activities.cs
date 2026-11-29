@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
@@ -55,9 +55,11 @@ public class Activities : MonoBehaviour
     bool journalOpen;
     Vector2 journalScroll;
     GUIStyle sTitle, sText, sHint, sBig;
+    int styleKey = -1;
 
     void Awake()
     {
+        useGUILayout = false;
         I = this;
         for (int i = 0; i < MerlinSites.Length; i++) stones.Add(MerlinStone.Spawn(i, MerlinSites[i]));
         BuildSnitchStand();
@@ -315,14 +317,17 @@ public class Activities : MonoBehaviour
 
     void Styles()
     {
-        if (sText != null) return;
-        sTitle = new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold };
+        int key = Screen.height * 10 + GameSettings.Font;
+        if (sText != null && key == styleKey) return;
+        styleKey = key;
+        float k = Mathf.Max(0.6f, Screen.height / 1080f) * GameSettings.FontScale;
+        sTitle = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(30 * k), fontStyle = FontStyle.Bold };
         sTitle.normal.textColor = new Color(1f, 0.83f, 0.45f);
-        sText = new GUIStyle(GUI.skin.label) { fontSize = 17, wordWrap = true };
+        sText = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(20 * k), wordWrap = true };
         sText.normal.textColor = new Color(0.9f, 0.9f, 0.95f);
-        sHint = new GUIStyle(GUI.skin.label) { fontSize = 24, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+        sHint = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(27 * k), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
         sHint.normal.textColor = new Color(1f, 0.83f, 0.45f);
-        sBig = new GUIStyle(sHint) { fontSize = 34 };
+        sBig = new GUIStyle(sHint) { fontSize = Mathf.RoundToInt(38 * k) };
     }
 
     void Label(Rect r, string s, GUIStyle st)
@@ -341,14 +346,14 @@ public class Activities : MonoBehaviour
         if (!GameState.Playing || GameManager.I == null || GameManager.I.player == null) return;
         float W = Screen.width, H = Screen.height;
         var hint = Hint(GameManager.I.player);
-        if (hint != null && GameManager.I.player.nearbyNpc == null) Label(new Rect(0, H * 0.6f, W, 36), hint, sHint);
+        if (hint != null && GameManager.I.player.nearbyNpc == null) Label(new Rect(0, H * 0.6f, W, 60), hint, sHint);
         string status = null;
         if (snitch != null) status = snitch.Status;
         else if (match != null) status = match.Status;
         else if (accio != null) status = accio.Status;
         else if (room != null && room.Active) status = room.Status;
         else foreach (var s in stones) if (s.running) status = s.Status;
-        if (status != null) Label(new Rect(0, 108, W, 44), status, sBig);
+        if (status != null) Label(new Rect(0, 108, W, 70), status, sBig);
     }
 
     void DrawJournal()
@@ -358,8 +363,10 @@ public class Activities : MonoBehaviour
         GUI.DrawTexture(new Rect(0, 0, W, H), Texture2D.whiteTexture);
         GUI.color = Color.white;
         var r = new Rect(W * 0.12f, 40, W * 0.76f, H - 80);
-        Label(new Rect(r.x, r.y, r.width, 40), "ЖУРНАЛ ПРИКЛЮЧЕНИЙ", sTitle);
-        if (GUI.Button(new Rect(r.xMax - 140, r.y, 140, 34), "Закрыть [O]")) { CloseJournal(); return; }
+        float titleH = sTitle.lineHeight + 8;
+        Label(new Rect(r.x, r.y, r.width - 220, titleH), "ЖУРНАЛ ПРИКЛЮЧЕНИЙ", sTitle);
+        if (sBtn == null || sBtn.fontSize != sText.fontSize) sBtn = new GUIStyle(GUI.skin.button) { fontSize = sText.fontSize, fontStyle = FontStyle.Bold };
+        if (GUI.Button(new Rect(r.xMax - 200, r.y, 200, Mathf.Max(34, sText.lineHeight + 12)), "Закрыть [O]", sBtn)) { CloseJournal(); return; }
         var p = GameManager.I.player;
         var prog = Progression.I;
         var sb = new System.Text.StringBuilder();
@@ -391,12 +398,16 @@ public class Activities : MonoBehaviour
         // Задания: сюжет и открытые поручения, кнопка «Следить» переключает маркер и панель.
         var sq = SideQuests.I;
         var open = sq != null ? sq.Open : new List<SideQuest>();
-        float qh = 44 + (1 + open.Count) * 42 + 16;
-        float th = sText.CalcHeight(new GUIContent(text), r.width - 30) + 20;
-        var inner = new Rect(0, 0, r.width - 30, qh + th);
-        journalScroll = GUI.BeginScrollView(new Rect(r.x, r.y + 52, r.width, r.height - 60), journalScroll, inner);
-        GUI.Label(new Rect(0, 0, inner.width, 36), "ЗАДАНИЯ  ·  [Z] — переключить без журнала", sText);
-        float y = 40;
+        float iw = r.width - 30, headH = sText.lineHeight + 10;
+        // Высоту строк заданий считаем заранее тем же способом, что и при отрисовке.
+        float qh = headH + RowH(iw, "СЮЖЕТ: " + q.title + " — " + q.objective);
+        foreach (var s in open) qh += RowH(iw, s.title + " — " + s.desc + "  " + s.Progress);
+        qh += 16;
+        float th = sText.CalcHeight(new GUIContent(text), iw) + 20;
+        var inner = new Rect(0, 0, iw, qh + th);
+        journalScroll = GUI.BeginScrollView(new Rect(r.x, r.y + titleH + 12, r.width, r.height - titleH - 20), journalScroll, inner);
+        GUI.Label(new Rect(0, 0, inner.width, headH), "ЗАДАНИЯ  ·  [Z] — переключить без журнала", sText);
+        float y = headH;
         QuestRow(ref y, inner.width, "СЮЖЕТ: " + q.title + " — " + q.objective, sq == null || sq.tracked == null, () => sq?.Focus(null));
         foreach (var s in open)
         {
@@ -407,13 +418,18 @@ public class Activities : MonoBehaviour
         GUI.EndScrollView();
     }
 
+    GUIStyle sBtn;
+    float BtnW => Mathf.Max(170, (sBtn != null ? sBtn : sText).CalcSize(new GUIContent("Отслеживается")).x + 24);
+    float RowH(float w, string label) => Mathf.Max(Mathf.Max(36, sText.lineHeight + 12), sText.CalcHeight(new GUIContent(label), w - BtnW - 20) + 10) + 6;
+
     void QuestRow(ref float y, float w, string label, bool on, System.Action pick)
     {
+        float h = RowH(w, label) - 6, bw = BtnW;
         GUI.color = on ? new Color(1f, 0.83f, 0.45f) : Color.white;
-        if (GUI.Button(new Rect(0, y, 150, 36), on ? "Отслеживается" : "Следить") && !on) pick();
+        if (GUI.Button(new Rect(0, y, bw, Mathf.Max(36, sText.lineHeight + 12)), on ? "Отслеживается" : "Следить", sBtn) && !on) pick();
         GUI.color = Color.white;
-        GUI.Label(new Rect(165, y + 6, w - 170, 34), label, sText);
-        y += 42;
+        GUI.Label(new Rect(bw + 15, y + 4, w - bw - 20, h), label, sText);
+        y += h + 6;
     }
 
     // ---------------- сохранение ----------------

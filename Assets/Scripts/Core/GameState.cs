@@ -1,6 +1,6 @@
-using UnityEngine;
+﻿using UnityEngine;
 
-public enum GameMode { Title, Play, Dialogue, Paused, Dead, Victory, Shop, Inventory, Map, Service, Journal }
+public enum GameMode { Title, Play, Dialogue, Paused, Dead, Victory, Shop, Inventory, Map, Service, Journal, Settings, Spellbook }
 
 // Глобальный режим игры. Всё, кроме Play, ставит время на паузу.
 public static class GameState

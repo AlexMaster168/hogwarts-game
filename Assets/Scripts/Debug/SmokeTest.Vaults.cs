@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Linq;
 using UnityEngine;
 
@@ -55,7 +55,7 @@ public partial class SmokeTest
         var aer = MapArt.Aerial;
         var lake = aer.GetPixelBilinear((WorldBuilder.LakeCenter.x - MapArt.World.xMin) / MapArt.World.width, (WorldBuilder.LakeCenter.z - MapArt.World.yMin) / MapArt.World.height);
         var field = aer.GetPixelBilinear((120f - MapArt.World.xMin) / MapArt.World.width, (-40f - MapArt.World.yMin) / MapArt.World.height);
-        CheckLocation(aer.width == 2048 && field.g > lake.g + 0.1f && lake.b > field.b + 0.15f, $"Aerial map rendered: lake={lake} field={field}");
+        CheckLocation(aer.width == 3072 && field.g > lake.g + 0.1f && lake.b > field.b + 0.15f, $"Aerial map rendered: lake={lake} field={field}");
         CastleMap.I.level = 0;
         p.Teleport(WorldBuilder.Courtyard + Vector3.up * 0.3f);
         yield return Frames(3);

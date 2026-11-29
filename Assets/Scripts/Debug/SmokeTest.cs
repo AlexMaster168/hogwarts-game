@@ -237,6 +237,20 @@ public partial class SmokeTest : MonoBehaviour
             yield break;
         }
         if (Array.IndexOf(Environment.GetCommandLineArgs(), "-hmJitter") >= 0) { yield return JitterTest(); yield break; }
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), "-hmUiOnly") >= 0)
+        {
+            yield return UiTest();
+            foreach (var note in notes) Debug.Log("HM_SMOKE_NOTE " + note);
+            Debug.Log($"HM_UI_RESULT errors={errors}");
+            Application.Quit(errors == 0 ? 0 : 1);
+            yield break;
+        }
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), "-hmFps") >= 0)
+        {
+            yield return FpsTest();
+            Application.Quit(errors == 0 ? 0 : 1);
+            yield break;
+        }
         if (Array.IndexOf(Environment.GetCommandLineArgs(), "-hmPatchOnly") >= 0)
         {
             q.SetStep(QuestManager.Step.Free, false);

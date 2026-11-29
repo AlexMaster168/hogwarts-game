@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 // Галлеоны, зелья, купленное снаряжение и его бонусы.
@@ -63,6 +63,28 @@ public class Inventory : MonoBehaviour
         if (!GameState.Playing) return;
         foreach (var (id, key) in PotionKeys)
             if (Input.GetKeyDown(key)) UsePotion(id);
+        if (Input.GetKeyDown(KeyCode.X)) DrinkAll();
+    }
+
+    // Бездонная сумка: [X] — выпить все зелья разом, без перезарядки между ними.
+    public bool DrinkAll()
+    {
+        if (!InfinitePotions)
+        {
+            HUD.ShowToast("Выпить всё разом можно только с Бездонной сумкой зелий", new Color(0.8f, 0.8f, 0.9f));
+            return false;
+        }
+        int n = 0;
+        foreach (var (id, _) in PotionKeys)
+        {
+            potionCd = 0f;
+            if (id == "wiggenweld" || id == "rowan") { if (pc.health.current >= pc.health.max && id == "wiggenweld") continue; }
+            if (UsePotion(id, true)) n++;
+        }
+        potionCd = 1f;
+        HUD.ShowToast($"Бездонная сумка: выпито {n} зелий разом! Урон, защита, фокус, невидимость, Феликс и гроза", new Color(0.7f, 1f, 0.75f));
+        FX.Burst(pc.transform.position + Vector3.up, new Color(0.6f, 1f, 0.7f), 80, 5f, 0.5f, 1.2f, -0.5f);
+        return n > 0;
     }
 
     public void AddGold(int n, Vector3? at = null)
@@ -162,10 +184,10 @@ public class Inventory : MonoBehaviour
                 if (r.name.StartsWith("Cylinder")) r.sharedMaterial = MatLib.Solid(broom.color, 0.4f);
     }
 
-    public void UsePotion(string id)
+    public bool UsePotion(string id, bool quiet = false)
     {
-        if (potionCd > 0 || (!InfinitePotions && potions[id] <= 0)) return;
-        if ((id == "wiggenweld" || id == "rowan") && pc.health.current >= pc.health.max) return;
+        if (potionCd > 0 || (!InfinitePotions && potions[id] <= 0)) return false;
+        if (!quiet && (id == "wiggenweld" || id == "rowan") && pc.health.current >= pc.health.max) return false;
         if (!InfinitePotions) potions[id]--;
         potionCd = 1f;
         var d = ItemDB.Get(id);
@@ -177,38 +199,39 @@ public class Inventory : MonoBehaviour
                 break;
             case "maxima":
                 maximaT = 20f;
-                HUD.ShowToast("Зелье Максимы: урон +50%", d.color);
+                if (!quiet) HUD.ShowToast("Зелье Максимы: урон +50%", d.color);
                 break;
             case "edurus":
                 edurusT = 20f;
-                HUD.ShowToast("Зелье Эдурус: защита +50%", d.color);
+                if (!quiet) HUD.ShowToast("Зелье Эдурус: защита +50%", d.color);
                 break;
             case "rowan":
                 regenT = 10f;
-                HUD.ShowToast("Отвар рябины: лечение 10 сек", d.color);
+                if (!quiet) HUD.ShowToast("Отвар рябины: лечение 10 сек", d.color);
                 break;
             case "focus":
                 focusT = 12f;
                 foreach (var s in pc.caster.catalog) s.cd = 0f;
-                HUD.ShowToast("Фокусирующее зелье: 12 сек без перезарядки!", d.color);
+                if (!quiet) HUD.ShowToast("Фокусирующее зелье: 12 сек без перезарядки!", d.color);
                 break;
             case "invis":
                 invisT = 15f;
                 pc.SetGhost(true);
                 foreach (var e in Enemy.All) if (!e.Charmed) e.LoseTarget();
-                HUD.ShowToast("Невидимость: 15 сек (заклинание снимет её)", d.color);
+                if (!quiet) HUD.ShowToast("Невидимость: 15 сек (заклинание снимет её)", d.color);
                 break;
             case "thunder":
                 ThunderCloud.Spawn(pc.caster.AimPoint(), pc);
-                HUD.ShowToast("Грозовое зелье!", d.color);
+                if (!quiet) HUD.ShowToast("Грозовое зелье!", d.color);
                 break;
             case "felix":
                 felixT = 60f;
-                HUD.ShowToast("Феликс Фелицис: двойные галлеоны 60 сек!", d.color);
+                if (!quiet) HUD.ShowToast("Феликс Фелицис: двойные галлеоны 60 сек!", d.color);
                 break;
         }
-        SFX.Play("potion", 0.7f);
+        SFX.Play("potion", quiet ? 0.25f : 0.7f);
         FX.Burst(pc.transform.position + Vector3.up, d.color, 30, 3f, 0.4f, 0.8f, -0.5f);
+        return true;
     }
 
     public void BreakInvisibility()

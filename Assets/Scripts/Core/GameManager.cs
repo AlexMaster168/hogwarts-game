@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.Rendering;
 
 // Точка входа: при старте любой сцены собирает мир, игрока, камеру, сюжет и интерфейс.
@@ -23,6 +23,7 @@ public class GameManager : MonoBehaviour
         Dialogue.Reset();
         HUD.Clear();
 
+        GameSettings.Load();
         SetupRendering();
         WorldBuilder.Build();
 
@@ -54,7 +55,20 @@ public class GameManager : MonoBehaviour
         gameObject.AddComponent<RoomServices>();
         gameObject.AddComponent<SaveGame>();
         if (SmokeTest.Requested) gameObject.AddComponent<SmokeTest>();
+        gameObject.AddComponent<Rides>();
+        gameObject.AddComponent<SettingsUI>();
+        gameObject.AddComponent<SpellbookUI>();
+        GameSettings.Apply();
         GameState.Set(GameMode.Title);
+    }
+
+    // Мир, активности и поручения расставили предметы в Awake/Start — теперь мелочь уходит в слой деталей.
+    System.Collections.IEnumerator Start()
+    {
+        yield return null;
+        int n = GameSettings.TagDetails();
+        GameSettings.Apply();
+        Debug.Log("HM_DETAILS tagged=" + n);
     }
 
     static void SetupRendering()
